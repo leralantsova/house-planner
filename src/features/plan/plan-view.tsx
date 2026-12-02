@@ -148,7 +148,7 @@ export function PlanView() {
     }
     raw.w = raw.maxX - raw.minX; raw.d = raw.maxZ - raw.minZ
     raw.cx = (raw.minX + raw.maxX) / 2; raw.cz = (raw.minZ + raw.maxZ) / 2
-    const m = 1
+    const m = 1.8 // room for the two rows of building dimensions
     const b = { ...raw, w: raw.w + 2 * m, d: raw.d + 2 * m }
     const left = sidebarOpen ? 300 : 0
     const W = size.w - left - 80, H = size.h - 200
@@ -367,10 +367,19 @@ export function PlanView() {
                 <DimLine key={'d' + w.id} a={[sx(w.x1 + nx * off), sy(w.z1 + nz * off)]} b={[sx(w.x2 + nx * off), sy(w.z2 + nz * off)]} label={fmtLen(wallLength(w))} />
               )
             })}
-        {floor.rooms.length > 0 &&
-          buildingDims(floor).map((c, i) => (
-            <DimLine key={'bd' + i} a={[sx(c.a[0]), sy(c.a[1])]} b={[sx(c.b[0]), sy(c.b[1])]} label={fmtLen(c.length)} tone={c.total ? 'sub' : 'dim'} />
-          ))}
+        {floor.rooms.length > 0 && (() => {
+          const bd = buildingDims(floor)
+          return (
+            <g>
+              {bd.ext.map((l, i) => (
+                <line key={'be' + i} x1={sx(l.a[0])} y1={sy(l.a[1])} x2={sx(l.b[0])} y2={sy(l.b[1])} stroke="#393e3e" strokeOpacity={0.35} strokeWidth={0.75} strokeDasharray="3 3" pointerEvents="none" />
+              ))}
+              {bd.dims.map((c, i) => (
+                <DimLine key={'bd' + i} a={[sx(c.a[0]), sy(c.a[1])]} b={[sx(c.b[0]), sy(c.b[1])]} label={fmtLen(c.length)} tone={c.total ? 'sub' : 'dim'} />
+              ))}
+            </g>
+          )
+        })()}
         {floor.rooms.length > 0 && selWall && (() => {
           // the selected wall's own length, just beside it on the side without a room
           const w = selWall
@@ -634,52 +643,71 @@ function MeasureDelete({ id, a, b }: { id: string; a: Vec2; b: Vec2 }) {
 }
 
 /**
- * Dimension chains around a building: on each side, one segment per step of the outline
- * that faces that side (row 1), and the overall length further out (row 2).
+ * Dimension chains around a building, the way architects draw them: every corner that can be seen
+ * from a side is projected onto a line outside the building's bounding box. Row 1 is the chain
+ * between those marks (empty stretches included), row 2 the overall size. Dashed extension lines
+ * tie each mark back to its corner. Nothing is drawn inside or between rooms, so lines never cross.
  */
 function buildingDims(floor: Floor) {
   const ext = floor.walls.filter((w) => w.thickness >= 0.15 && !isInterior(floor, w))
-  if (!ext.length) return []
+  const empty = { dims: [] as { a: Vec2; b: Vec2; length: number; total?: boolean }[], ext: [] as { a: Vec2; b: Vec2 }[] }
+  if (!ext.length) return empty
   const inRoom = (p: Vec2) => floor.rooms.some((r) => pointInPolygon(p, r.points))
-  const faces: Record<'top' | 'bottom' | 'left' | 'right', [number, number][]> = { top: [], bottom: [], left: [], right: [] }
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, t = 0.2
+  const verts: Vec2[] = []
+  const add = (p: Vec2) => { if (!verts.some((q) => Math.abs(q[0] - p[0]) < 0.01 && Math.abs(q[1] - p[1]) < 0.01)) verts.push(p) }
   for (const w of ext) {
     minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2)
     minZ = Math.min(minZ, w.z1, w.z2); maxZ = Math.max(maxZ, w.z1, w.z2)
     t = Math.max(t, w.thickness)
-    const d = w.thickness / 2 + 0.15
-    if (Math.abs(w.z1 - w.z2) < 0.01) {
-      const mx = (w.x1 + w.x2) / 2
-      const up = !inRoom([mx, w.z1 - d]), down = !inRoom([mx, w.z1 + d])
-      if (up && !down) faces.top.push([w.x1, w.x2])
-      if (down && !up) faces.bottom.push([w.x1, w.x2])
-    } else if (Math.abs(w.x1 - w.x2) < 0.01) {
-      const mz = (w.z1 + w.z2) / 2
-      const left = !inRoom([w.x1 - d, mz]), right = !inRoom([w.x1 + d, mz])
-      if (left && !right) faces.left.push([w.z1, w.z2])
-      if (right && !left) faces.right.push([w.z1, w.z2])
-    }
+    add([w.x1, w.z1]); add([w.x2, w.z2])
   }
-  const out: { a: Vec2; b: Vec2; length: number; total?: boolean }[] = []
-  const r1 = t / 2 + 0.55, r2 = t / 2 + 1.15
-  const chain = (spans: [number, number][], at: (u: number, row: number) => Vec2) => {
-    if (!spans.length) return
-    const pts = [...new Set(spans.flat().map((v) => Math.round(v * 100) / 100))].sort((p, q) => p - q)
-    const covered = (u: number) => spans.some(([a, b]) => u > Math.min(a, b) - 0.01 && u < Math.max(a, b) + 0.01)
+  for (const r of floor.rooms) r.points.forEach(add)
+  const h = t / 2
+  // a corner counts for a side if a ray from it towards that side, just beside it, leaves the building
+  const clear = (from: Vec2, dir: Vec2, to: number) => {
+    const n = Math.max(1, Math.ceil(to / 0.1))
+    for (let i = 1; i <= n; i++) if (inRoom([from[0] + dir[0] * (to * i) / n, from[1] + dir[1] * (to * i) / n])) return false
+    return true
+  }
+  const seen = (p: Vec2, dir: Vec2) => {
+    const side: Vec2 = [dir[1], dir[0]]
+    const reach = dir[0] < 0 ? p[0] - minX : dir[0] > 0 ? maxX - p[0] : dir[1] < 0 ? p[1] - minZ : maxZ - p[1]
+    const start = (k: number): Vec2 => [p[0] + dir[0] * (h + 0.05) + side[0] * k, p[1] + dir[1] * (h + 0.05) + side[1] * k]
+    return [0.06, -0.06].some((k) => clear(start(k), dir, Math.max(0, reach)))
+  }
+  const out = { dims: [] as { a: Vec2; b: Vec2; length: number; total?: boolean }[], ext: [] as { a: Vec2; b: Vec2 }[] }
+  const r1 = h + 0.7, r2 = h + 1.3
+  const side = (dir: Vec2, axis: 0 | 1, lo: number, hi: number, at: (u: number, row: number) => Vec2, edge: number) => {
+    const marks = new Map<number, Vec2>()
+    for (const p of verts) {
+      if (!seen(p, dir)) continue
+      const u = Math.round(p[axis] * 100) / 100
+      const cur = marks.get(u)
+      // keep the corner nearest this side for the extension line
+      const out = (q: Vec2) => (dir[0] + dir[1]) * q[1 - axis]
+      if (!cur || out(p) > out(cur)) marks.set(u, p)
+    }
+    for (const u of [lo, hi].map((v) => Math.round(v * 100) / 100)) if (!marks.has(u)) marks.set(u, axis === 0 ? [u, edge] : [edge, u])
+    const us = [...marks.keys()].sort((x, y) => x - y)
     let n = 0
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1]
-      if (b - a > 0.05 && covered((a + b) / 2)) {
-        out.push({ a: at(a, r1), b: at(b, r1), length: b - a })
-        n++
-      }
+    for (let i = 0; i < us.length - 1; i++) {
+      if (us[i + 1] - us[i] < 0.05) continue
+      out.dims.push({ a: at(us[i], r1), b: at(us[i + 1], r1), length: us[i + 1] - us[i] })
+      n++
     }
-    if (n > 1) out.push({ a: at(pts[0], r2), b: at(pts[pts.length - 1], r2), length: pts[pts.length - 1] - pts[0], total: true })
+    if (n > 1) out.dims.push({ a: at(us[0], r2), b: at(us[us.length - 1], r2), length: us[us.length - 1] - us[0], total: true })
+    for (const u of us) {
+      const p = marks.get(u)!
+      const from: Vec2 = axis === 0 ? [u, p[1] + dir[1] * (h + 0.08)] : [p[0] + dir[0] * (h + 0.08), u]
+      const to = at(u, (n > 1 && (u === us[0] || u === us[us.length - 1]) ? r2 : r1) + 0.12)
+      out.ext.push({ a: from, b: to })
+    }
   }
-  chain(faces.top, (u, r) => [u, minZ - r])
-  chain(faces.bottom, (u, r) => [u, maxZ + r])
-  chain(faces.left, (u, r) => [minX - r, u])
-  chain(faces.right, (u, r) => [maxX + r, u])
+  side([0, -1], 0, minX, maxX, (u, r) => [u, minZ - r], minZ)
+  side([0, 1], 0, minX, maxX, (u, r) => [u, maxZ + r], maxZ)
+  side([-1, 0], 1, minZ, maxZ, (u, r) => [minX - r, u], minX)
+  side([1, 0], 1, minZ, maxZ, (u, r) => [maxX + r, u], maxX)
   return out
 }
 
