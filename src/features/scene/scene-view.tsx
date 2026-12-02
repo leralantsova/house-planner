@@ -14,6 +14,7 @@ import type { Floor, Item, Opening, Room, Vec2, Wall } from '@/lib/types'
 import { FLOOR_HEIGHT, WALL_HEIGHT } from '@/lib/types'
 import { hatchMaterial, solid } from './materials'
 import { ItemModel, type Highlight } from './models'
+import { Outlines } from './outlines'
 
 /* ------------------------------------------------------------------ picking bridge */
 
@@ -172,7 +173,7 @@ function WallMesh({ wall, openings, centre, highlight, pickable }: {
     return [end, end, tint(top), end, pz, nz]
   }, [wall, centre, highlight])
   return (
-    <group position={[wall.x1, 0, wall.z1]} rotation={[0, -wallAngle(wall), 0]} userData={pickable ? { pick: { kind: 'wall', id: wall.id } } : { solid: true }}>
+    <group position={[wall.x1, 0, wall.z1]} rotation={[0, -wallAngle(wall), 0]} userData={pickable ? { pick: { kind: 'wall', id: wall.id }, outline: 'wall' } : { solid: true, outline: 'wall' }}>
       {pieces.map((p, i) => (
         <mesh key={i} position={[(p.from + p.to) / 2, (p.bottom + p.top) / 2, 0]} material={mats} castShadow receiveShadow>
           <boxGeometry args={[p.to - p.from, p.top - p.bottom, wall.thickness]} />
@@ -257,7 +258,7 @@ function RoomSlab({ room, highlight, pickable, holes = [] }: { room: Room; highl
   }, [room.points, holes])
   const mat = highlight === 'selected' ? solid('#ffd9cf') : highlight === 'hover' ? solid('#ffe6df') : solid(room.color)
   return (
-    <mesh geometry={geom} position={[0, -0.12, 0]} material={mat} receiveShadow userData={pickable ? { pick: { kind: 'room', id: room.id } } : { solid: true }} />
+    <mesh geometry={geom} position={[0, -0.12, 0]} material={mat} receiveShadow userData={pickable ? { pick: { kind: 'room', id: room.id }, outline: 'wall' } : { solid: true, outline: 'wall' }} />
   )
 }
 
@@ -627,6 +628,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
         </mesh>
         {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
         <Previews />
+        <Outlines />
       </Canvas>
       <LabelOverlay active={active} />
     </div>

@@ -75,6 +75,7 @@ export const hoverMaterialFor = (color: string) => {
   if (!m) {
     const c = new THREE.Color(color).lerp(new THREE.Color('#ff2f00'), 0.18)
     m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, emissive: '#ff2f00', emissiveIntensity: 0.06 })
+    m.userData.red = true
     cache.set(key, m)
   }
   return m
