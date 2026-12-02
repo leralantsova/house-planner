@@ -38,6 +38,7 @@ const edgeMat = new THREE.ShaderMaterial({
     uTexel: { value: new THREE.Vector2() },
     uStep: { value: 1 },
     uRange: { value: 1 },
+    uOut: { value: new THREE.Vector2() },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -66,21 +67,37 @@ const edgeMat = new THREE.ShaderMaterial({
       return max(crease, gap);
     }
 
-    void main() {
-      float k1, k2, k3, k4;
+    // one output pixel = 2×2 samples of a supersampled pass, averaged: smooth, not stair-stepped lines
+    float lineAt(vec2 uv, out float kind) {
       vec2 o = uTexel * uStep;
-      float e = max(max(edgeAt(vUv, vec2(o.x, 0.0), k1), edgeAt(vUv, vec2(0.0, o.y), k2)),
-                    max(edgeAt(vUv, vec2(-o.x, 0.0), k3), edgeAt(vUv, vec2(0.0, -o.y), k4)) * 0.0);
-      float kind = max(max(k1, k2), max(k3, k4));
-      // walls and slabs: one more pixel outwards for a heavier line
-      if (e < 0.5 && kind > 0.55 && kind < 0.85) {
-        float k5, k6;
-        e = max(edgeAt(vUv - vec2(o.x, 0.0), vec2(o.x, 0.0), k5), edgeAt(vUv - vec2(0.0, o.y), vec2(0.0, o.y), k6));
-        if (max(k5, k6) < 0.55 || max(k5, k6) > 0.85) e = 0.0;
+      float k1, k2;
+      float e = max(edgeAt(uv, vec2(o.x, 0.0), k1), edgeAt(uv, vec2(0.0, o.y), k2));
+      kind = e > 0.5 ? max(k1, k2) : 0.0;
+      // walls and slabs: one more step outwards for a heavier line
+      if (e < 0.5) {
+        float k3, k4;
+        float w = max(edgeAt(uv - vec2(o.x, 0.0), vec2(o.x, 0.0), k3), edgeAt(uv - vec2(0.0, o.y), vec2(0.0, o.y), k4));
+        float kk = max(k3, k4);
+        if (w > 0.5 && kk > 0.55 && kk < 0.85) { e = 1.0; kind = kk; }
       }
-      if (e < 0.5) discard;
-      vec3 c = kind > 0.9 ? vec3(1.0, 0.184, 0.0) : vec3(0.224, 0.243, 0.243);
-      gl_FragColor = vec4(c, kind > 0.55 ? 1.0 : 0.85);
+      return e;
+    }
+
+    uniform vec2 uOut;
+    void main() {
+      float cov = 0.0, kind = 0.0, red = 0.0;
+      for (int i = 0; i < 4; i++) {
+        vec2 sub = vec2(float(i - (i / 2) * 2), float(i / 2)) - 0.5;
+        float k;
+        float e = lineAt(vUv + sub * uOut * 0.5, k);
+        cov += e * 0.25;
+        kind = max(kind, k);
+        red = max(red, k > 0.9 ? e : 0.0);
+      }
+      if (cov < 0.01) discard;
+      vec3 c = red > 0.5 ? vec3(1.0, 0.184, 0.0) : vec3(0.224, 0.243, 0.243);
+      float a = kind > 0.55 ? 1.0 : 0.9;
+      gl_FragColor = vec4(c, a * smoothstep(0.0, 1.0, cov));
     }`,
   transparent: true,
   depthTest: false,
@@ -93,7 +110,7 @@ export function Outlines() {
   const { gl, scene, camera, size } = useThree()
   const mats = useMemo(() => ({ line: normalMat(KIND.line), wall: normalMat(KIND.wall), red: normalMat(KIND.red) }), [])
   const target = useMemo(() => {
-    const t = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
+    const t = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
     t.depthTexture = new THREE.DepthTexture(1, 1)
     t.depthTexture.type = THREE.FloatType
     return t
@@ -109,10 +126,15 @@ export function Outlines() {
 
   useEffect(() => {
     const dpr = gl.getPixelRatio()
-    const w = Math.max(1, Math.floor(size.width * dpr)), h = Math.max(1, Math.floor(size.height * dpr))
+    const ow = Math.max(1, Math.floor(size.width * dpr)), oh = Math.max(1, Math.floor(size.height * dpr))
+    // render the line pass at 2× (capped so huge screens stay fast), then average down
+    const ss = Math.min(2, Math.sqrt(16e6 / (ow * oh)))
+    const w = Math.round(ow * ss), h = Math.round(oh * ss)
     target.setSize(w, h)
     edgeMat.uniforms.uTexel.value.set(1 / w, 1 / h)
-    edgeMat.uniforms.uStep.value = Math.max(1, Math.round(dpr * 0.75))
+    edgeMat.uniforms.uOut.value.set(1 / ow, 1 / oh)
+    // ≈0.9 CSS px wide lines at any pixel ratio
+    edgeMat.uniforms.uStep.value = Math.max(1, Math.round(ss * dpr * 0.9))
   }, [gl, size, target])
   useEffect(() => () => { target.dispose(); Object.values(mats).forEach((m) => m.dispose()) }, [target, mats])
 
