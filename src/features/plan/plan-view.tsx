@@ -28,6 +28,7 @@ function parsePick(el: Element | null): Pick {
   const [kind, id, end] = (node.getAttribute('data-pick') ?? '').split(':')
   if (kind === 'handle') return { kind, id, end: end as 's' | 'e' }
   if (kind === 'rotate') return { kind, id }
+  if (kind === 'resize') return { kind, id, corner: +end }
   if (kind === 'item' || kind === 'wall' || kind === 'opening' || kind === 'room' || kind === 'measure') return { kind, id }
   return null
 }
@@ -324,12 +325,24 @@ export function PlanView() {
               key={r.id}
               data-pick={`room:${r.id}`}
               points={r.points.map((p) => p.join(',')).join(' ')}
-              fill={is('room', r.id, selection) ? '#ffe9e3' : r.color}
-              fillOpacity={below && !is('room', r.id, selection) ? 0.75 : 1}
+              fill={is('room', r.id, selection) ? '#ffe1d8' : is('room', r.id, hover) && tool.type === 'select' ? '#ffece6' : r.color}
+              fillOpacity={below && !is('room', r.id, selection) && !is('room', r.id, hover) ? 0.75 : 1}
+              style={tool.type === 'select' ? { cursor: 'pointer' } : undefined}
               stroke={is('room', r.id, selection) ? '#ff2f00' : 'none'}
               vectorEffect="non-scaling-stroke"
             />
           ))}
+
+          {/* stairs coming up from the floor below: an opening in this floor */}
+          {below?.items
+            .filter((it) => getCatalog(it.catalogId).model === 'stairs')
+            .map((it) => (
+              <g key={'bs' + it.id} pointerEvents="none" transform={`translate(${it.x} ${it.z}) rotate(${toDeg(it.rotation)})`}>
+                <rect x={-it.w / 2} y={-it.d / 2} width={it.w} height={it.d} fill="#ffffff" />
+                <g opacity={0.55}><PlanSymbol kind="stairs" w={it.w} d={it.d} variant="plan" /></g>
+                <rect x={-it.w / 2} y={-it.d / 2} width={it.w} height={it.d} fill="none" stroke="#393e3e" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+              </g>
+            ))}
 
           {items.map((it) => (
             <ItemShape key={it.id} it={it} selected={is('item', it.id, selection)} hovered={is('item', it.id, hover)} />
@@ -476,7 +489,14 @@ function ItemHandles({ it, sx, sy }: { it: Item; sx: (x: number) => number; sy: 
     <g>
       {corners.map(([x, z], i) => {
         const [rx, rz] = rotate(x, z, it.rotation)
-        return <rect key={i} x={sx(it.x + rx) - 4} y={sy(it.z + rz) - 4} width={8} height={8} fill="#393e3e" pointerEvents="none" />
+        // corner squares resize the piece (opposite corner stays); a bigger invisible hit area makes them easy to grab
+        const cursor = ((Math.round(((it.rotation * 180) / Math.PI) / 90) + i) % 2 === 0) ? 'nwse-resize' : 'nesw-resize'
+        return (
+          <g key={i} data-pick={`resize:${it.id}:${i}`} style={{ cursor }}>
+            <rect x={sx(it.x + rx) - 9} y={sy(it.z + rz) - 9} width={18} height={18} fill="transparent" />
+            <rect x={sx(it.x + rx) - 4} y={sy(it.z + rz) - 4} width={8} height={8} fill="#393e3e" />
+          </g>
+        )
       })}
       <line x1={tx} y1={ty} x2={fx} y2={fy} stroke="#ff2f00" pointerEvents="none" />
       <circle data-pick={`rotate:${it.id}`} cx={fx} cy={fy} r={7} fill="#fff" stroke="#ff2f00" strokeWidth={2} style={{ cursor: 'grab' }} />

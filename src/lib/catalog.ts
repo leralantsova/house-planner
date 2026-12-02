@@ -30,7 +30,7 @@ const c = (
 
 export const CATALOG: CatalogItem[] = [
   // Construction
-  c('stairs', 'Stairs', 'build', 'Construction', 'stairs', 1, 3, 2.8, 2400, 'Straight 14-step staircase. Place it on the lower floor to reach the next level.'),
+  c('stairs', 'Stairs', 'build', 'Construction', 'stairs', 1, 3, 3, 2400, 'Straight 14-step staircase, one storey high. Place it on the lower floor: the floor above gets an opening over it.'),
 
   // Furniture — beds
   c('single-bed', 'Single bed', 'furniture', 'Beds', 'bed', 0.9, 2, 0.5, 320, 'Compact frame with slatted base and a 90 × 200 cm mattress.'),

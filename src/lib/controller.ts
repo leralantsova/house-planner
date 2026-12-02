@@ -3,7 +3,7 @@
  * pointer into a plan point (metres) and an optional picked entity, then calls in here.
  */
 import { getRoomShape, snapShape } from './room-shapes'
-import { clampOpeningT, dist, nearestWall, projectOnWall, round, samePt, snapPt } from './geometry'
+import { clampOpeningT, dist, nearestWall, projectOnWall, rotate, round, samePt, snapPt } from './geometry'
 import { resolveItem } from './collision'
 import { getCatalog } from './catalog'
 import { snapMeasure } from './measure'
@@ -14,6 +14,7 @@ export type Pick =
   | EntityRef
   | { kind: 'handle'; id: string; end: 's' | 'e' }
   | { kind: 'rotate'; id: string }
+  | { kind: 'resize'; id: string; corner: number }
   | null
 
 export interface PointerInfo {
@@ -27,6 +28,7 @@ export interface PointerInfo {
 type Drag =
   | { type: 'item'; id: string; offset: Vec2 }
   | { type: 'rotate'; id: string }
+  | { type: 'resize'; id: string; corner: number; x0: number; z0: number; w0: number; d0: number; rot: number }
   | { type: 'vertex'; cur: Vec2; fixed: Vec2 }
   | { type: 'wall'; id: string; start: Vec2; a0: Vec2; b0: Vec2; a: Vec2; b: Vec2; tp0: Vec2[]; tp: Vec2[]; kMin: number; kMax: number; splitA: boolean; splitB: boolean; ends: { id: string; end: 1 | 2; p0: Vec2 }[]; rooms: { id: string; base: Vec2[]; mask: boolean[] }[] }
   | { type: 'opening'; id: string }
@@ -143,6 +145,13 @@ export function pointerDown(e: PointerInfo): boolean {
     drag = { type: 'item', id: it.id, offset: [it.x - e.pt[0], it.z - e.pt[1]] }
     return true
   }
+  if (pick.kind === 'resize') {
+    const it = f.items.find((i) => i.id === pick.id)
+    if (!it) return false
+    s.commit()
+    drag = { type: 'resize', id: it.id, corner: pick.corner, x0: it.x, z0: it.z, w0: it.w, d0: it.d, rot: it.rotation }
+    return true
+  }
   if (pick.kind === 'rotate') {
     s.commit()
     drag = { type: 'rotate', id: pick.id }
@@ -253,6 +262,20 @@ export function pointerMove(e: PointerInfo) {
     if (drag.type === 'item') {
       const p = snapPt([e.pt[0] + drag.offset[0], e.pt[1] + drag.offset[1]], e.alt ? 0.01 : 0.05)
       s.updateItem(drag.id, { x: p[0], z: p[1] }, { commit: false, quiet: true })
+    } else if (drag.type === 'resize') {
+      // the opposite corner stays put; Shift keeps the proportions
+      const sgn: Vec2 = [[-1, -1], [1, -1], [1, 1], [-1, 1]][drag.corner] as Vec2
+      const fixed: Vec2 = [(-sgn[0] * drag.w0) / 2, (-sgn[1] * drag.d0) / 2]
+      const loc = rotate(e.pt[0] - drag.x0, e.pt[1] - drag.z0, -drag.rot)
+      const step = e.alt ? 0.01 : 0.05
+      let w = Math.max(0.1, round((loc[0] - fixed[0]) * sgn[0], step))
+      let d = Math.max(0.1, round((loc[1] - fixed[1]) * sgn[1], step))
+      if (e.shift) {
+        const k = Math.max(w / drag.w0, d / drag.d0)
+        w = +(drag.w0 * k).toFixed(2); d = +(drag.d0 * k).toFixed(2)
+      }
+      const c = rotate(fixed[0] + (sgn[0] * w) / 2, fixed[1] + (sgn[1] * d) / 2, drag.rot)
+      s.updateItem(drag.id, { w, d, x: +(drag.x0 + c[0]).toFixed(3), z: +(drag.z0 + c[1]).toFixed(3) }, { commit: false, quiet: true })
     } else if (drag.type === 'rotate') {
       const id = drag.id
       const it = f.items.find((i) => i.id === id)
@@ -334,7 +357,7 @@ export function pointerMove(e: PointerInfo) {
     s.setDraft({ cursor: snapPt(e.pt, 0.05) })
   } else {
     const p = e.pick
-    s.setHover(p && (p.kind === 'item' || p.kind === 'wall' || p.kind === 'opening' || p.kind === 'measure') ? { kind: p.kind, id: p.id } : null)
+    s.setHover(p && (p.kind === 'item' || p.kind === 'wall' || p.kind === 'opening' || p.kind === 'measure' || p.kind === 'room') ? { kind: p.kind, id: p.id } : null)
   }
 }
 

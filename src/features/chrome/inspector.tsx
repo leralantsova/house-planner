@@ -100,6 +100,38 @@ function Swatches({ colors, value, onPick, defaultColor }: { colors: string[]; v
   )
 }
 
+/** Type an angle (e.g. 180 or -90); Enter applies it. */
+function DegreeInput({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const commit = () => {
+    const v = parseFloat(text.replace(',', '.').replace('°', ''))
+    if (Number.isFinite(v)) {
+      const n = Math.round(((v % 360) + 360) % 360)
+      if (n !== value) onCommit(n)
+      setText(String(n))
+    } else setText(String(value))
+  }
+  return (
+    <span className="relative">
+      <input
+        inputMode="decimal"
+        aria-label="Rotation in degrees"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onFocus={(e) => e.target.select()}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+          e.stopPropagation()
+        }}
+        className="h-6 w-[52px] rounded-[6px] bg-muted pr-4 text-right text-xs tabular-nums text-foreground outline-none focus:ring-1 focus:ring-ring"
+      />
+      <span className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">°</span>
+    </span>
+  )
+}
+
 function ItemPanel({ it }: { it: Item }) {
   const c = getCatalog(it.catalogId)
   const update = useStore((s) => s.updateItem)
@@ -139,7 +171,7 @@ function ItemPanel({ it }: { it: Item }) {
       </div>
       <div className="flex flex-col gap-2">
         <Label className="justify-between">
-          Rotation <span className="tabular-nums text-foreground">{deg}°</span>
+          Rotation <DegreeInput value={deg} onCommit={(v) => update(it.id, { rotation: (v * Math.PI) / 180 })} />
         </Label>
         <div className="flex items-center gap-2">
           <Button size="icon-sm" variant="ghost" className="bg-muted hover:bg-[#e8e8e8]" aria-label="Rotate left 90°" onClick={() => update(it.id, { rotation: it.rotation - Math.PI / 2 })}>

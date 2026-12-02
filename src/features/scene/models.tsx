@@ -1,3 +1,4 @@
+import { FLOOR_HEIGHT } from '@/lib/types'
 import { createContext, useContext, useMemo } from 'react'
 import * as THREE from 'three'
 import type { ModelKind } from '@/lib/catalog'
@@ -400,8 +401,9 @@ function Model({ kind, w, d, h }: { kind: ModelKind; w: number; d: number; h: nu
         </>
       )
     case 'stairs': {
+      // a flight always climbs one full storey, so its top step is flush with the floor above
       const n = 14
-      const rise = h / n
+      const rise = FLOOR_HEIGHT / n
       const run = d / n
       return (
         <>

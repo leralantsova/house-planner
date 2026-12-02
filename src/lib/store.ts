@@ -478,7 +478,6 @@ export const useStore = create<State>()((set, get) => ({
     get().mutate((f) => {
       f.items.push(it)
     })
-    set({ selection: { kind: 'item', id: it.id } })
     get().notify(`${preset?.name ?? getCatalog(catalogId).name} placed`)
     return true
   },

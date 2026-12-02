@@ -13,7 +13,6 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getCatalog } from '@/lib/catalog'
-import { finishTool } from '@/lib/controller'
 import { floorArea } from '@/lib/geometry'
 import { floorName, MAX_FLOORS, useStore } from '@/lib/store'
 import type { PlanDoc } from '@/lib/types'
@@ -559,9 +558,29 @@ const HINTS: Record<string, string> = {
   measure: 'Drag, or click twice, to measure. Snaps to walls and furniture · Shift for any angle · select a line and press Delete to remove it.',
 }
 
+const HINT_SEEN = 'hp-tool-hint-seen'
+
+/** The how-to pill shows once, the first time someone picks any tool, then never again. */
 export function ToolHint() {
   const tool = useStore((s) => s.tool)
-  if (tool.type === 'select') return null
+  const active = tool.type !== 'select'
+  const [show, setShow] = useState(false)
+  const [seen, setSeen] = useState(() => {
+    try { return localStorage.getItem(HINT_SEEN) === '1' } catch { return false }
+  })
+  useEffect(() => {
+    if (!active || seen) return
+    setShow(true)
+    setSeen(true)
+    try { localStorage.setItem(HINT_SEEN, '1') } catch { /* private mode */ }
+  }, [active, seen])
+  useEffect(() => {
+    if (!show) return
+    const t = window.setTimeout(() => setShow(false), 4500)
+    return () => window.clearTimeout(t)
+  }, [show])
+  useEffect(() => { if (!active) setShow(false) }, [active])
+  if (!active || !show) return null
   const key = tool.type === 'opening' ? tool.kind : tool.type === 'room' && tool.shape ? 'roomShape' : tool.type
   const title =
     tool.type === 'place'
@@ -573,9 +592,9 @@ export function ToolHint() {
     <div className="pointer-events-none absolute bottom-[92px] left-1/2 z-20 flex -translate-x-1/2 justify-center">
       <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-primary py-1.5 pl-4 pr-1.5 text-xs text-white shadow-lg">
         <span className="font-display font-medium text-brand">{title}</span>
-        <span className="max-w-[440px] text-white/80">{HINTS[key]}</span>
-        <Button size="sm" variant="brand" className="h-7 rounded-full" onClick={() => { finishTool(); useStore.getState().setTool({ type: 'select' }) }}>
-          Done
+        <span className="max-w-[440px] text-white/80">{HINTS[key]} Esc to finish.</span>
+        <Button size="sm" variant="brand" className="h-7 rounded-full" onClick={() => setShow(false)}>
+          Got it
         </Button>
       </div>
     </div>
@@ -588,7 +607,7 @@ export function Toast() {
   useEffect(() => {
     if (!toast) return
     setVisible(true)
-    const t = window.setTimeout(() => setVisible(false), toast.action ? 5000 : 2200)
+    const t = window.setTimeout(() => setVisible(false), toast.action ? 3500 : 1400)
     return () => window.clearTimeout(t)
   }, [toast])
   if (!toast) return null

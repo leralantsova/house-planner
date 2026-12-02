@@ -7,7 +7,7 @@ import { Callout } from '@/components/callout'
 import { getCatalog } from '@/lib/catalog'
 import { finishTool, pointerDown, pointerMove, pointerUp, type Pick, type PointerInfo } from '@/lib/controller'
 import {
-  floorBounds, fmtM, polygonArea, wallAngle, wallInsideSign, wallPieces,
+  floorBounds, fmtM, pointInPolygon, polygonArea, rotate, wallAngle, wallInsideSign, wallPieces,
 } from '@/lib/geometry'
 import { findEntity, useStore } from '@/lib/store'
 import type { Floor, Item, Opening, Room, Vec2, Wall } from '@/lib/types'
@@ -232,14 +232,30 @@ function WallBand({ wall }: { wall: Wall }) {
   )
 }
 
-function RoomSlab({ room, highlight, pickable }: { room: Room; highlight: Highlight; pickable: boolean }) {
+/** Corners of a stair flight from the floor below, so the floor above gets an opening for it. */
+function stairHoles(below: Floor | undefined): Vec2[][] {
+  if (!below) return []
+  return below.items
+    .filter((it) => getCatalog(it.catalogId).model === 'stairs')
+    .map((it) => ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([a, b]) => {
+      const [rx, rz] = rotate((a * it.w) / 2, (b * it.d) / 2, it.rotation)
+      return [it.x + rx, it.z + rz] as Vec2
+    }))
+}
+
+function RoomSlab({ room, highlight, pickable, holes = [] }: { room: Room; highlight: Highlight; pickable: boolean; holes?: Vec2[][] }) {
   const geom = useMemo(() => {
     const shape = new THREE.Shape(room.points.map(([x, z]) => new THREE.Vector2(x, -z)))
+    // a hole only where the whole flight sits inside this room (a hole crossing the outline would break the slab)
+    for (const h of holes) {
+      if (!h.every((p) => pointInPolygon(p, room.points))) continue
+      shape.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))))
+    }
     const g = new THREE.ExtrudeGeometry(shape, { depth: 0.12, bevelEnabled: false })
     g.rotateX(-Math.PI / 2)
     return g
-  }, [room.points])
-  const mat = highlight === 'selected' ? solid('#ffd9cf') : solid(room.color)
+  }, [room.points, holes])
+  const mat = highlight === 'selected' ? solid('#ffd9cf') : highlight === 'hover' ? solid('#ffe6df') : solid(room.color)
   return (
     <mesh geometry={geom} position={[0, -0.12, 0]} material={mat} receiveShadow userData={pickable ? { pick: { kind: 'room', id: room.id } } : { solid: true }} />
   )
@@ -295,7 +311,8 @@ function ItemMesh({ item, highlight, pickable }: { item: Item; highlight: Highli
   )
 }
 
-function FloorGroup({ floor, level, active }: { floor: Floor; level: number; active: boolean }) {
+function FloorGroup({ floor, level, active, below }: { floor: Floor; level: number; active: boolean; below?: Floor }) {
+  const holes = useMemo(() => stairHoles(below), [below])
   const selection = useStore((s) => (active ? s.selection : null))
   const hover = useStore((s) => (active ? s.hover : null))
   const roofVisible = useStore((s) => s.roofVisible)
@@ -305,7 +322,7 @@ function FloorGroup({ floor, level, active }: { floor: Floor; level: number; act
     selection?.kind === kind && selection.id === id ? 'selected' : hover?.kind === kind && hover.id === id ? 'hover' : 'none'
   return (
     <group position={[0, level * FLOOR_HEIGHT, 0]}>
-      {floor.rooms.map((r) => <RoomSlab key={r.id} room={r} highlight={hl('room', r.id)} pickable={active} />)}
+      {floor.rooms.map((r) => <RoomSlab key={r.id} room={r} highlight={hl('room', r.id)} pickable={active} holes={holes} />)}
       {floor.walls.map((w) => (
         <WallMesh key={w.id} wall={w} openings={floor.openings} centre={centre} highlight={hl('wall', w.id)} pickable={active} />
       ))}
@@ -608,7 +625,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
           <planeGeometry args={[400, 400]} />
           <shadowMaterial opacity={0.07} />
         </mesh>
-        {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id} floor={f} level={i} active={i === floorIndex} /> : null))}
+        {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
         <Previews />
       </Canvas>
       <LabelOverlay active={active} />
