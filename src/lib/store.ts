@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { getCatalog } from './catalog'
-import { clampOpeningT, polygonArea, samePt, uid, wallLength } from './geometry'
+import { clampOpeningT, pointInPolygon, polygonArea, samePt, uid, wallLength } from './geometry'
 import { emptyFloor, makeItem, sampleDoc } from './sample'
 import {
   lastProjectId, listProjects, migrateLegacy, newProjectId, readProject, removeProject, setLastProjectId, writeProject, type ProjectMeta,
@@ -556,6 +556,10 @@ export const useStore = create<State>()((set, get) => ({
   deleteSelection: () => {
     const sel = get().selection
     if (!sel) return
+    if (sel.kind === 'room') {
+      const r = get().doc.floors[get().floorIndex].rooms.find((x) => x.id === sel.id)
+      if (r) setTimeout(() => get().notify(`${r.name} deleted`, { label: 'Undo', run: () => get().undo() }), 0)
+    }
     get().mutate((f) => {
       if (sel.kind === 'item') f.items = f.items.filter((i) => i.id !== sel.id)
       if (sel.kind === 'measure') f.measures = (f.measures ?? []).filter((m) => m.id !== sel.id)
@@ -566,10 +570,30 @@ export const useStore = create<State>()((set, get) => ({
       }
       if (sel.kind === 'room') {
         const room = f.rooms.find((r) => r.id === sel.id)
+        if (!room) return
         f.rooms = f.rooms.filter((r) => r.id !== sel.id)
-        const ids = new Set(room?.wallIds ?? [])
-        f.walls = f.walls.filter((w) => !ids.has(w.id))
-        f.openings = f.openings.filter((o) => !ids.has(o.wallId))
+        // a wall on this room's outline goes too, unless a neighbouring room still uses it
+        const onOutline = (pts: Vec2[], w: Wall) => {
+          for (let i = 0; i < pts.length; i++) {
+            const a = pts[i], b = pts[(i + 1) % pts.length]
+            const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+            const off = (x: number, z: number) => Math.abs((x - a[0]) * (b[1] - a[1]) - (z - a[1]) * (b[0] - a[0])) / L
+            const t = (x: number, z: number) => ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / (L * L)
+            if (off(w.x1, w.z1) < 0.05 && off(w.x2, w.z2) < 0.05) {
+              const t1 = t(w.x1, w.z1), t2 = t(w.x2, w.z2)
+              if (Math.max(t1, t2) > 0.01 && Math.min(t1, t2) < 0.99) return true
+            }
+          }
+          return false
+        }
+        const gone = new Set(
+          f.walls.filter((w) => onOutline(room.points, w) && !f.rooms.some((r) => onOutline(r.points, w))).map((w) => w.id),
+        )
+        f.walls = f.walls.filter((w) => !gone.has(w.id))
+        f.openings = f.openings.filter((o) => !gone.has(o.wallId))
+        // and the furniture standing in it
+        f.items = f.items.filter((it) => !pointInPolygon([it.x, it.z], room.points) || f.rooms.some((r) => pointInPolygon([it.x, it.z], r.points)))
+        for (const r of f.rooms) r.wallIds = r.wallIds.filter((id) => !gone.has(id))
       }
     })
     set({ selection: null, hover: null })

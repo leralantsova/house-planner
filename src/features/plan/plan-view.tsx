@@ -277,7 +277,9 @@ export function PlanView() {
           const click = !!d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 5
           down.current = null
           pan.current = null
-          pointerUp(info(e), click)
+          // the svg holds pointer capture, so look up what is actually under the pointer
+          const under = document.elementFromPoint(e.clientX, e.clientY)
+          pointerUp({ ...info(e), pick: under ? parsePick(under) : null }, click)
           force((n) => n + 1)
         }}
         onPointerLeave={() => useStore.getState().setHover(null)}
