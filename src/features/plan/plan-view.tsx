@@ -353,28 +353,36 @@ export function PlanView() {
         </g>
 
         {/* screen-space overlay: dimensions and handles */}
-        {/* wall dimensions (2D only), outside the outer face */}
-        {floor.walls
-          .filter((w) => (w.thickness >= 0.2 && !isInterior(floor, w)) || selWall?.id === w.id)
-          .map((w) => {
-            const [dx, dz] = wallDir(w)
-            const sgn = w.thickness >= 0.2 ? -wallInsideSign(w, centre) : 1
-            const nx = -dz * sgn, nz = dx * sgn
-            const off = w.thickness / 2 + 0.55
-            return (
-              <DimLine
-                key={'d' + w.id}
-                a={[sx(w.x1 + nx * off), sy(w.z1 + nz * off)]}
-                b={[sx(w.x2 + nx * off), sy(w.z2 + nz * off)]}
-                label={fmtLen(wallLength(w))}
-              />
-            )
-          })}
-
-        {/* per-room lengths along each side of the building */}
-        {roomChains(floor).map((c, i) => (
-          <DimLine key={'rc' + i} a={[sx(c.a[0]), sy(c.a[1])]} b={[sx(c.b[0]), sy(c.b[1])]} label={fmtLen(c.length)} tone="sub" />
-        ))}
+        {/* dimensions (2D only). Free-standing walls: one line per wall. With rooms: a chain along
+            each outside of the building (one segment per jog in the outline) plus the overall size. */}
+        {floor.rooms.length === 0 &&
+          floor.walls
+            .filter((w) => w.thickness >= 0.2 || selWall?.id === w.id)
+            .map((w) => {
+              const [dx, dz] = wallDir(w)
+              const sgn = w.thickness >= 0.2 ? -wallInsideSign(w, centre) : 1
+              const nx = -dz * sgn, nz = dx * sgn
+              const off = w.thickness / 2 + 0.55
+              return (
+                <DimLine key={'d' + w.id} a={[sx(w.x1 + nx * off), sy(w.z1 + nz * off)]} b={[sx(w.x2 + nx * off), sy(w.z2 + nz * off)]} label={fmtLen(wallLength(w))} />
+              )
+            })}
+        {floor.rooms.length > 0 &&
+          buildingDims(floor).map((c, i) => (
+            <DimLine key={'bd' + i} a={[sx(c.a[0]), sy(c.a[1])]} b={[sx(c.b[0]), sy(c.b[1])]} label={fmtLen(c.length)} tone={c.total ? 'sub' : 'dim'} />
+          ))}
+        {floor.rooms.length > 0 && selWall && (() => {
+          // the selected wall's own length, just beside it on the side without a room
+          const w = selWall
+          const [dx, dz] = wallDir(w)
+          const mx = (w.x1 + w.x2) / 2, mz = (w.z1 + w.z2) / 2
+          const d = w.thickness / 2 + 0.15
+          const pos = !floor.rooms.some((r) => pointInPolygon([mx - dz * d, mz + dx * d], r.points))
+          const sgn = pos ? 1 : -1
+          const nx = -dz * sgn, nz = dx * sgn
+          const off = w.thickness / 2 + 0.3
+          return <DimLine a={[sx(w.x1 + nx * off), sy(w.z1 + nz * off)]} b={[sx(w.x2 + nx * off), sy(w.z2 + nz * off)]} label={fmtLen(wallLength(w))} selected />
+        })()}
 
         {/* ruler measurements: hover or select one to get a delete button */}
         {(floor.measures ?? []).map((m) => {
@@ -625,37 +633,53 @@ function MeasureDelete({ id, a, b }: { id: string; a: Vec2; b: Vec2 }) {
   )
 }
 
-/** Dimension chains along each side of the building, split at the room boundaries. */
-function roomChains(floor: Floor) {
-  if (floor.rooms.length < 2) return []
-  const xs = floor.rooms.flatMap((r) => r.points.map((p) => p[0]))
-  const zs = floor.rooms.flatMap((r) => r.points.map((p) => p[1]))
-  const minX = Math.min(...xs), maxX = Math.max(...xs), minZ = Math.min(...zs), maxZ = Math.max(...zs)
-  const tol = 0.3
-  const off = 0.45 // between the wall face and the overall dimension line
-  const out: { a: Vec2; b: Vec2; length: number }[] = []
-  const chain = (coords: number[], make: (u: number) => Vec2, spans: [number, number][]) => {
-    const u = [...new Set(coords.map((v) => Math.round(v * 100) / 100))].sort((p, q) => p - q)
-    if (u.length < 3) return
-    // only useful where one outer wall runs past several rooms (otherwise the wall dimension says it all)
-    const split = spans.some(([a, b]) => u.some((v) => v > Math.min(a, b) + 0.3 && v < Math.max(a, b) - 0.3))
-    if (!split) return
-    for (let i = 0; i < u.length - 1; i++) if (u[i + 1] - u[i] > 0.2) out.push({ a: make(u[i]), b: make(u[i + 1]), length: u[i + 1] - u[i] })
+/**
+ * Dimension chains around a building: on each side, one segment per step of the outline
+ * that faces that side (row 1), and the overall length further out (row 2).
+ */
+function buildingDims(floor: Floor) {
+  const ext = floor.walls.filter((w) => w.thickness >= 0.15 && !isInterior(floor, w))
+  if (!ext.length) return []
+  const inRoom = (p: Vec2) => floor.rooms.some((r) => pointInPolygon(p, r.points))
+  const faces: Record<'top' | 'bottom' | 'left' | 'right', [number, number][]> = { top: [], bottom: [], left: [], right: [] }
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, t = 0.2
+  for (const w of ext) {
+    minX = Math.min(minX, w.x1, w.x2); maxX = Math.max(maxX, w.x1, w.x2)
+    minZ = Math.min(minZ, w.z1, w.z2); maxZ = Math.max(maxZ, w.z1, w.z2)
+    t = Math.max(t, w.thickness)
+    const d = w.thickness / 2 + 0.15
+    if (Math.abs(w.z1 - w.z2) < 0.01) {
+      const mx = (w.x1 + w.x2) / 2
+      const up = !inRoom([mx, w.z1 - d]), down = !inRoom([mx, w.z1 + d])
+      if (up && !down) faces.top.push([w.x1, w.x2])
+      if (down && !up) faces.bottom.push([w.x1, w.x2])
+    } else if (Math.abs(w.x1 - w.x2) < 0.01) {
+      const mz = (w.z1 + w.z2) / 2
+      const left = !inRoom([w.x1 - d, mz]), right = !inRoom([w.x1 + d, mz])
+      if (left && !right) faces.left.push([w.z1, w.z2])
+      if (right && !left) faces.right.push([w.z1, w.z2])
+    }
   }
-  const bb = (r: Floor['rooms'][number]) => {
-    const rx = r.points.map((p) => p[0]), rz = r.points.map((p) => p[1])
-    return { x0: Math.min(...rx), x1: Math.max(...rx), z0: Math.min(...rz), z1: Math.max(...rz) }
+  const out: { a: Vec2; b: Vec2; length: number; total?: boolean }[] = []
+  const r1 = t / 2 + 0.55, r2 = t / 2 + 1.15
+  const chain = (spans: [number, number][], at: (u: number, row: number) => Vec2) => {
+    if (!spans.length) return
+    const pts = [...new Set(spans.flat().map((v) => Math.round(v * 100) / 100))].sort((p, q) => p - q)
+    const covered = (u: number) => spans.some(([a, b]) => u > Math.min(a, b) - 0.01 && u < Math.max(a, b) + 0.01)
+    let n = 0
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1]
+      if (b - a > 0.05 && covered((a + b) / 2)) {
+        out.push({ a: at(a, r1), b: at(b, r1), length: b - a })
+        n++
+      }
+    }
+    if (n > 1) out.push({ a: at(pts[0], r2), b: at(pts[pts.length - 1], r2), length: pts[pts.length - 1] - pts[0], total: true })
   }
-  const boxes = floor.rooms.map(bb)
-  const T = boxes.filter((b) => b.z0 - minZ < tol), B = boxes.filter((b) => maxZ - b.z1 < tol)
-  const Lf = boxes.filter((b) => b.x0 - minX < tol), R = boxes.filter((b) => maxX - b.x1 < tol)
-  const hw = floor.walls.filter((w) => Math.abs(w.z1 - w.z2) < 0.01)
-  const vw = floor.walls.filter((w) => Math.abs(w.x1 - w.x2) < 0.01)
-  const near = (v: number, t: number) => Math.abs(v - t) < 0.4
-  chain(T.flatMap((b) => [b.x0, b.x1]), (u) => [u, minZ - off], hw.filter((w) => near(w.z1, minZ)).map((w) => [w.x1, w.x2]))
-  chain(B.flatMap((b) => [b.x0, b.x1]), (u) => [u, maxZ + off], hw.filter((w) => near(w.z1, maxZ)).map((w) => [w.x1, w.x2]))
-  chain(Lf.flatMap((b) => [b.z0, b.z1]), (u) => [minX - off, u], vw.filter((w) => near(w.x1, minX)).map((w) => [w.z1, w.z2]))
-  chain(R.flatMap((b) => [b.z0, b.z1]), (u) => [maxX + off, u], vw.filter((w) => near(w.x1, maxX)).map((w) => [w.z1, w.z2]))
+  chain(faces.top, (u, r) => [u, minZ - r])
+  chain(faces.bottom, (u, r) => [u, maxZ + r])
+  chain(faces.left, (u, r) => [minX - r, u])
+  chain(faces.right, (u, r) => [maxX + r, u])
   return out
 }
 

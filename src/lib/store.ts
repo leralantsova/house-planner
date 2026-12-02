@@ -125,7 +125,11 @@ interface State {
   updateOpening: (id: string, patch: Partial<Opening>, opts?: { commit?: boolean }) => void
   updateRoom: (id: string, patch: Partial<Room>) => void
   setWallLength: (id: string, length: number) => void
-  moveVertices: (moves: { from: Vec2; to: Vec2 }[]) => void
+  moveVertices: (moves: { from: Vec2; to: Vec2 }[], opts?: { rooms?: boolean }) => void
+  setWallEnds: (id: string, a: Vec2, b: Vec2) => void
+  setWallPoints: (list: { id: string; end: 1 | 2; p: Vec2 }[]) => void
+  setRoomPoints: (rooms: { id: string; points: Vec2[] }[]) => void
+  finishRoomEdit: (roomIds: string[]) => void
   deleteSelection: () => void
   duplicateSelection: () => void
   rotateSelection: (delta: number) => void
@@ -139,6 +143,51 @@ interface State {
   ) => void
   loadProject: (d: PlanDoc) => void
 
+}
+
+/** Put walls on the parts of the edge p→q that no wall covers yet; returns the new wall ids. */
+function fillEdge(f: Floor, p: Vec2, q: Vec2): string[] {
+  const L = Math.hypot(q[0] - p[0], q[1] - p[1])
+  if (L < 0.05) return []
+  const ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L
+  const along = (x: number, z: number) => (x - p[0]) * ux + (z - p[1]) * uz
+  const off = (x: number, z: number) => Math.abs((x - p[0]) * uz - (z - p[1]) * ux)
+  const covered = f.walls
+    .filter((w) => off(w.x1, w.z1) < 0.05 && off(w.x2, w.z2) < 0.05)
+    .map((w) => [along(w.x1, w.z1), along(w.x2, w.z2)].sort((a, b) => a - b) as [number, number])
+    .map(([a, b]) => [Math.max(0, a), Math.min(L, b)] as [number, number])
+    .filter(([a, b]) => b - a > 0.01)
+    .sort((a, b) => a[0] - b[0])
+  let t = 0
+  const gaps: [number, number][] = []
+  for (const [a, b] of covered) {
+    if (a - t > 0.05) gaps.push([t, a])
+    t = Math.max(t, b)
+  }
+  if (L - t > 0.05) gaps.push([t, L])
+  return gaps.map(([a, b]) => {
+    const id = uid()
+    f.walls.push({ id, x1: +(p[0] + ux * a).toFixed(3), z1: +(p[1] + uz * a).toFixed(3), x2: +(p[0] + ux * b).toFixed(3), z2: +(p[1] + uz * b).toFixed(3), thickness: 0.2, height: WALL_HEIGHT })
+    return id
+  })
+}
+
+/** Drop repeated and straight-through corners from a room outline. */
+function tidyOutline(pts: Vec2[]): Vec2[] {
+  let out = pts.filter((p, i) => !samePt(p, pts[(i + 1) % pts.length], 0.005))
+  let changed = true
+  while (changed && out.length > 3) {
+    changed = false
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i - 1 + out.length) % out.length], b = out[i], c = out[(i + 1) % out.length]
+      if (Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) < 1e-4) {
+        out = out.filter((_, j) => j !== i)
+        changed = true
+        break
+      }
+    }
+  }
+  return out
 }
 
 const clone = <T,>(v: T): T => structuredClone(v)
@@ -393,31 +442,7 @@ export const useStore = create<State>()((set, get) => ({
     get().mutate((f) => {
       const wallIds: string[] = []
       for (let i = 0; i < pts.length; i++) {
-        const p = pts[i], q = pts[(i + 1) % pts.length]
-        // walls already lying on this edge are shared: only the uncovered parts get new walls
-        const L = Math.hypot(q[0] - p[0], q[1] - p[1])
-        if (L < 0.05) continue
-        const ux = (q[0] - p[0]) / L, uz = (q[1] - p[1]) / L
-        const along = (x: number, z: number) => (x - p[0]) * ux + (z - p[1]) * uz
-        const off = (x: number, z: number) => Math.abs((x - p[0]) * uz - (z - p[1]) * ux)
-        const covered = f.walls
-          .filter((w) => off(w.x1, w.z1) < 0.05 && off(w.x2, w.z2) < 0.05)
-          .map((w) => [along(w.x1, w.z1), along(w.x2, w.z2)].sort((a, b) => a - b) as [number, number])
-          .map(([a, b]) => [Math.max(0, a), Math.min(L, b)] as [number, number])
-          .filter(([a, b]) => b - a > 0.01)
-          .sort((a, b) => a[0] - b[0])
-        let t = 0
-        const gaps: [number, number][] = []
-        for (const [a, b] of covered) {
-          if (a - t > 0.05) gaps.push([t, a])
-          t = Math.max(t, b)
-        }
-        if (L - t > 0.05) gaps.push([t, L])
-        for (const [a, b] of gaps) {
-          const id = uid()
-          wallIds.push(id)
-          f.walls.push({ id, x1: +(p[0] + ux * a).toFixed(3), z1: +(p[1] + uz * a).toFixed(3), x2: +(p[0] + ux * b).toFixed(3), z2: +(p[1] + uz * b).toFixed(3), thickness: 0.2, height: WALL_HEIGHT })
-        }
+        wallIds.push(...fillEdge(f, pts[i], pts[(i + 1) % pts.length]))
       }
       name = label ?? `Room ${f.rooms.length + 1}`
       f.rooms.push({ id: uid(), name, color: '#f4f4f4', points: pts, wallIds })
@@ -526,7 +551,69 @@ export const useStore = create<State>()((set, get) => ({
   },
 
   /** Move shared corners: every wall end-point and room point at `from` goes to `to`. No commit. */
-  moveVertices: (moves) =>
+  setWallEnds: (id, a, b) =>
+    get().mutate((f) => {
+      const w = f.walls.find((x) => x.id === id)
+      if (w) Object.assign(w, { x1: +a[0].toFixed(3), z1: +a[1].toFixed(3), x2: +b[0].toFixed(3), z2: +b[1].toFixed(3) })
+      for (const o of f.openings) {
+        const ow = f.walls.find((x) => x.id === o.wallId)
+        if (ow) o.t = clampOpeningT(ow, o.width, o.t)
+      }
+    }, { commit: false }),
+
+  setWallPoints: (list) =>
+    get().mutate((f) => {
+      for (const u of list) {
+        const w = f.walls.find((x) => x.id === u.id)
+        if (!w) continue
+        if (u.end === 1) Object.assign(w, { x1: +u.p[0].toFixed(3), z1: +u.p[1].toFixed(3) })
+        else Object.assign(w, { x2: +u.p[0].toFixed(3), z2: +u.p[1].toFixed(3) })
+      }
+      for (const o of f.openings) {
+        const ow = f.walls.find((x) => x.id === o.wallId)
+        if (ow) o.t = clampOpeningT(ow, o.width, o.t)
+      }
+    }, { commit: false }),
+
+  setRoomPoints: (rooms) =>
+    get().mutate((f) => {
+      for (const u of rooms) {
+        const r = f.rooms.find((x) => x.id === u.id)
+        if (r) r.points = u.points.map((p) => [p[0], p[1]] as Vec2)
+      }
+    }, { commit: false }),
+
+  finishRoomEdit: (roomIds) =>
+    get().mutate((f) => {
+      for (const r of f.rooms) {
+        if (!roomIds.includes(r.id)) continue
+        r.points = tidyOutline(r.points)
+        // a wall moved away from a longer line leaves a step in the room outline: close it with a wall
+        for (let i = 0; i < r.points.length; i++) r.wallIds.push(...fillEdge(f, r.points[i], r.points[(i + 1) % r.points.length]))
+      }
+      // walls squeezed to nothing or lying fully on top of another wall are leftovers of the drag
+      const len = (w: Wall) => Math.hypot(w.x2 - w.x1, w.z2 - w.z1)
+      const inside = (w: Wall, o: Wall) => {
+        const L = len(o)
+        if (L < 0.01) return false
+        const ux = (o.x2 - o.x1) / L, uz = (o.z2 - o.z1) / L
+        return [[w.x1, w.z1], [w.x2, w.z2]].every(([x, z]) => {
+          const t = (x - o.x1) * ux + (z - o.z1) * uz
+          return Math.abs((x - o.x1) * uz - (z - o.z1) * ux) < 0.03 && t > -0.03 && t < L + 0.03
+        })
+      }
+      const drop = new Set<string>()
+      for (const w of f.walls) {
+        if (f.openings.some((o) => o.wallId === w.id)) continue
+        if (len(w) < 0.05 || f.walls.some((o) => o.id !== w.id && !drop.has(o.id) && inside(w, o) && (len(o) > len(w) + 0.01 || o.id < w.id))) drop.add(w.id)
+      }
+      if (drop.size) {
+        f.walls = f.walls.filter((w) => !drop.has(w.id))
+        for (const r of f.rooms) r.wallIds = r.wallIds.filter((id) => !drop.has(id))
+      }
+    }, { commit: false }),
+
+  moveVertices: (moves, opts) =>
     get().mutate((f) => {
       const touched = new Set<string>()
       for (const { from, to } of moves) {
@@ -538,6 +625,7 @@ export const useStore = create<State>()((set, get) => ({
             w.x2 = to[0]; w.z2 = to[1]; touched.add(w.id + 'e')
           }
         }
+        if (opts?.rooms !== false)
         for (const r of f.rooms)
           r.points.forEach((p, i) => {
             const key = r.id + i

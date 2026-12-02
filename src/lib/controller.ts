@@ -28,7 +28,7 @@ type Drag =
   | { type: 'item'; id: string; offset: Vec2 }
   | { type: 'rotate'; id: string }
   | { type: 'vertex'; cur: Vec2; fixed: Vec2 }
-  | { type: 'wall'; id: string; start: Vec2; a0: Vec2; b0: Vec2; a: Vec2; b: Vec2; tp0: Vec2[]; tp: Vec2[]; kMin: number; kMax: number }
+  | { type: 'wall'; id: string; start: Vec2; a0: Vec2; b0: Vec2; a: Vec2; b: Vec2; tp0: Vec2[]; tp: Vec2[]; kMin: number; kMax: number; splitA: boolean; splitB: boolean; ends: { id: string; end: 1 | 2; p0: Vec2 }[]; rooms: { id: string; base: Vec2[]; mask: boolean[] }[] }
   | { type: 'opening'; id: string }
   | { type: 'room-rect' }
   | { type: 'measure'; start: Vec2 }
@@ -177,21 +177,67 @@ export function pointerDown(e: PointerInfo): boolean {
     }
     const tp0: Vec2[] = []
     for (const o of f.walls) if (o.id !== w.id) for (const p of [[o.x1, o.z1], [o.x2, o.z2]] as Vec2[]) if (onWall(p) && !tp0.some((q) => samePt(q, p))) tp0.push(p)
-    for (const r of f.rooms) for (const p of r.points) if (onWall(p) && !tp0.some((q) => samePt(q, p))) tp0.push(p)
-    // stop half a metre before the next parallel wall, so rooms never turn inside out
+    // a room this wall belongs to may shrink to 50 cm but never turn inside out;
+    // walls of other rooms do not block it, so you can always drag it back out
     const ux = (b[0] - a[0]) / L, uz = (b[1] - a[1]) / L, nx = -uz, nz = ux
+    const along = (p: Vec2) => (p[0] - a[0]) * ux + (p[1] - a[1]) * uz
+    const across = (p: Vec2) => (p[0] - a[0]) * nx + (p[1] - a[1]) * nz
     let kMin = -Infinity, kMax = Infinity
+    for (const r of f.rooms) {
+      const edges = r.points.map((p, i) => [p, r.points[(i + 1) % r.points.length]] as [Vec2, Vec2])
+      const parallel = edges.filter(([p, q]) => Math.abs((q[0] - p[0]) * uz - (q[1] - p[1]) * ux) < 1e-3 * (Math.hypot(q[0] - p[0], q[1] - p[1]) || 1))
+      const overlaps = ([p, q]: [Vec2, Vec2]) => Math.max(along(p), along(q)) > 0.05 && Math.min(along(p), along(q)) < L - 0.05
+      const bounded = parallel.some((e) => Math.abs(across(e[0])) < 0.03 && overlaps(e))
+      if (!bounded) continue
+      for (const e of parallel) {
+        if (!overlaps(e)) continue
+        const d = across(e[0])
+        if (d > 0.03) kMax = Math.min(kMax, d - 0.5)
+        else if (d < -0.03) kMin = Math.max(kMin, d + 0.5)
+      }
+    }
+    // an end where a straight wall carries on (the wall is part of a longer line) stays put for the other walls
+    const onLine = (p: Vec2) => Math.abs(across(p)) < 0.03
+    const split = (end: Vec2, outside: (t: number) => boolean) =>
+      f.walls.some((o) => {
+        if (o.id === w.id) return false
+        const p: Vec2 = [o.x1, o.z1], q: Vec2 = [o.x2, o.z2]
+        const far = samePt(p, end, 0.03) ? q : samePt(q, end, 0.03) ? p : null
+        return !!far && onLine(far) && outside(along(far))
+      })
+    const splitA = split(a, (t) => t < -0.03), splitB = split(b, (t) => t > L + 0.03)
+    // rooms: only the stretch of outline that lies on this wall moves; a longer room side gets a step
+    const inWall = (p: Vec2, q: Vec2) => onLine(p) && onLine(q) && Math.min(Math.max(along(p), along(q)), L) - Math.max(Math.min(along(p), along(q)), 0) > 0.02
+    const rooms: { id: string; base: Vec2[]; mask: boolean[] }[] = []
+    for (const r of f.rooms) {
+      const base: Vec2[] = []
+      const n = r.points.length
+      for (let i = 0; i < n; i++) {
+        const p = r.points[i], q = r.points[(i + 1) % n]
+        base.push(p)
+        if (!onLine(p) || !onLine(q)) continue
+        const tp = along(p), tq = along(q)
+        const cuts = [0, L].filter((t) => t > Math.min(tp, tq) + 0.02 && t < Math.max(tp, tq) - 0.02).sort((x, y) => (tq > tp ? x - y : y - x))
+        for (const t of cuts) {
+          const c: Vec2 = [+(a[0] + ux * t).toFixed(3), +(a[1] + uz * t).toFixed(3)]
+          base.push(c, [...c] as Vec2)
+        }
+      }
+      const m = base.length
+      const mask = base.map((p, i) => onLine(p) && (inWall(base[(i - 1 + m) % m], p) || inWall(p, base[(i + 1) % m])))
+      if (mask.some(Boolean)) rooms.push({ id: r.id, base, mask })
+    }
+    // walls fixed to this one (at its free ends or along it) are remembered now, so they follow it
+    // even when the drag passes over other corners
+    const ends: { id: string; end: 1 | 2; p0: Vec2 }[] = []
     for (const o of f.walls) {
       if (o.id === w.id) continue
-      const ox = o.x2 - o.x1, oz = o.z2 - o.z1
-      if (Math.abs(ox * uz - oz * ux) > 1e-3 * Math.hypot(ox, oz)) continue // not parallel
-      const t1 = (o.x1 - a[0]) * ux + (o.z1 - a[1]) * uz, t2 = (o.x2 - a[0]) * ux + (o.z2 - a[1]) * uz
-      if (Math.max(t1, t2) <= 0.05 || Math.min(t1, t2) >= L - 0.05) continue // no overlap along the wall
-      const d = (o.x1 - a[0]) * nx + (o.z1 - a[1]) * nz
-      if (d > 0.01) kMax = Math.min(kMax, d - 0.5)
-      else if (d < -0.01) kMin = Math.max(kMin, d + 0.5)
+      for (const end of [1, 2] as const) {
+        const p: Vec2 = end === 1 ? [o.x1, o.z1] : [o.x2, o.z2]
+        if (onWall(p) || (!splitA && samePt(p, a, 0.03)) || (!splitB && samePt(p, b, 0.03))) ends.push({ id: o.id, end, p0: p })
+      }
     }
-    drag = { type: 'wall', id: w.id, start: e.pt, a0: a, b0: b, a, b, tp0, tp: tp0.map((p) => [...p] as Vec2), kMin, kMax }
+    drag = { type: 'wall', id: w.id, start: e.pt, a0: a, b0: b, a, b, tp0, tp: tp0.map((p) => [...p] as Vec2), kMin, kMax, splitA, splitB, ends, rooms }
     return true
   }
   return false // rooms / empty space: let the view pan or orbit, select on click
@@ -241,7 +287,9 @@ export function pointerMove(e: PointerInfo) {
       const nb: Vec2 = [drag.b0[0] + dx, drag.b0[1] + dz]
       if (!samePt(na, drag.a, 0.001)) {
         const tpn = drag.tp0.map((p) => [p[0] + dx, p[1] + dz] as Vec2)
-        s.moveVertices([{ from: drag.a, to: na }, { from: drag.b, to: nb }, ...drag.tp.map((p, i) => ({ from: p, to: tpn[i] }))])
+        s.setWallPoints(drag.ends.map((x) => ({ id: x.id, end: x.end, p: [x.p0[0] + dx, x.p0[1] + dz] as Vec2 })))
+        s.setWallEnds(drag.id, na, nb)
+        s.setRoomPoints(drag.rooms.map((r) => ({ id: r.id, points: r.base.map((p, i) => (r.mask[i] ? [+(p[0] + dx).toFixed(3), +(p[1] + dz).toFixed(3)] : p) as Vec2) })))
         drag.a = na
         drag.b = nb
         drag.tp = tpn
@@ -308,6 +356,7 @@ export function pointerUp(e: PointerInfo, click: boolean) {
     s.setDraft({ rectStart: null })
     return
   }
+  if (d?.type === 'wall' && moved) s.finishRoomEdit(d.rooms.map((r) => r.id))
   if (d && !moved) {
     // a press without movement still pushed a history entry; drop it
     const { past } = useStore.getState()
