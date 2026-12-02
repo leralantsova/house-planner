@@ -1,0 +1,6 @@
+<svg width="114" height="117" viewBox="0 0 114 117" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="45.5" y="48.5" width="24" height="53" fill="#393E3E"/>
+<ellipse cx="57" cy="52.5" rx="25" ry="37.5" fill="#FF2F00"/>
+<g clip-path="url(#c)"><path d="M-43 90L32 15M-36 90L39 15M-29 90L46 15M-22 90L53 15M-15 90L60 15M-8 90L67 15M-1 90L74 15M6 90L81 15M13 90L88 15M20 90L95 15M27 90L102 15M34 90L109 15M41 90L116 15M48 90L123 15M55 90L130 15M62 90L137 15M69 90L144 15M76 90L151 15M83 90L158 15" stroke="white" stroke-width="0.7"/></g>
+<defs><clipPath id="c"><ellipse cx="57" cy="52.5" rx="25" ry="37.5"/></clipPath></defs>
+</svg>

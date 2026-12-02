@@ -1,0 +1,13 @@
+<svg width="114" height="117" viewBox="0 0 114 117" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M43 48L33 55L71 69.5L81.5 62.5Z" fill="#393E3E"/>
+<path d="M101 49.5L43 27.5L43 48L81.5 62.5Z" fill="white"/>
+<path d="M101 49.5L43 27.5L43 48L81.5 62.5Z" stroke="#393E3E" stroke-width="0.7" stroke-linejoin="round"/>
+<path d="M101 49.5L71 69.5L71 90L101 70Z" fill="white"/>
+<path d="M90.05 56.95L71.18 75.82M101.09 52.91L71.18 82.82M101.09 59.91L71.18 89.82M101.09 66.91L91.40 76.60" stroke="#393E3E" stroke-width="0.7"/>
+<path d="M101 49.5L71 69.5L71 90L101 70Z" stroke="#393E3E" stroke-width="0.7" stroke-linejoin="round"/>
+<path d="M13 68L50 82L71 90L71 69.5L13 47Z" fill="white"/>
+<path d="M15.02 47.98L13.09 49.91M20.08 49.92L13.09 56.91M25.15 51.85L13.09 63.91M30.21 53.79L15.35 68.65M35.28 55.72L20.41 70.59M40.34 57.66L25.48 72.52M45.41 59.59L30.54 74.46M50.47 61.53L35.61 76.39M55.54 63.46L40.67 78.33M60.60 65.40L45.74 80.26M65.67 67.33L50.80 82.20M70.73 69.27L55.87 84.13M71.18 75.82L60.93 86.07M71.18 82.82L66.00 88.00" stroke="#393E3E" stroke-width="0.7"/>
+<path d="M13 68L50 82L71 90L71 69.5L13 47Z" stroke="#393E3E" stroke-width="0.7" stroke-linejoin="round"/>
+<path d="M43 27.5L13 47L33 55L43 48Z" fill="white"/>
+<path d="M43 27.5L13 47L33 55L43 48Z" stroke="#393E3E" stroke-width="0.7" stroke-linejoin="round"/>
+</svg>

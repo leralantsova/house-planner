@@ -1,0 +1,6 @@
+<svg viewBox="25.85 27.35 62.300000000000004 62.300000000000004" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg" overflow="visible">
+<rect x="25.85" y="27.35" width="62.3" height="62.3" stroke="#393E3E" stroke-width="0.7"/>
+<rect x="30" y="31.5" width="54" height="54" fill="#393E3E"/>
+<g clip-path="url(#kitchen-cabinet-c0)"><path d="M26.5 28L85 86.5" stroke="white"/></g>
+<g clip-path="url(#kitchen-cabinet-c0)"><path d="M27 88.5L89.5 26" stroke="white"/></g>
+<defs><clipPath id="kitchen-cabinet-c0"><rect x="30" y="31.5" width="54" height="54"/></clipPath></defs></svg>

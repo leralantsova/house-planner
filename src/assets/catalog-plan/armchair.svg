@@ -1,0 +1,7 @@
+<svg viewBox="25.5 27.0 63.0 63.0" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg" overflow="visible">
+<rect x="25.5" y="27" width="63.5" height="63" fill="white"/>
+<rect x="25.5" y="27" width="63" height="63" stroke="#393E3E" stroke-width="0.7"/>
+<rect x="19.35" y="20.85" width="75.3" height="75.8" stroke="#393E3E" stroke-width="0.7"/>
+<g clip-path="url(#armchair-c0)"><rect x="31.5" y="33" width="67" height="67" fill="#FF2F00"/></g>
+<g clip-path="url(#armchair-c0)"><path d="M-16 33L35 84M-9 33L42 84M-2 33L49 84M5 33L56 84M12 33L63 84M19 33L70 84M26 33L77 84M33 33L84 84M40 33L91 84M47 33L98 84M54 33L105 84M61 33L112 84M68 33L119 84M75 33L126 84" stroke="white" stroke-width="0.7"/></g>
+<defs><clipPath id="armchair-c0"><rect x="31.5" y="33" width="51.5" height="51"/></clipPath></defs></svg>

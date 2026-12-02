@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Roboto Flex";
+  src: url("./assets/fonts/roboto-flex.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Neue Haas Grotesk Display";
+  src: url("./assets/fonts/neue-haas-display-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@custom-variant dark (&:is(.dark *));
+
+/* Design tokens taken from the Figma frame (148-3266) */
+:root {
+  --radius: 0.75rem;
+  --background: #e7e7e7;          /* canvas */
+  --foreground: #212121;          /* ink */
+  --card: #ffffff;
+  --card-foreground: #212121;
+  --popover: #ffffff;
+  --popover-foreground: #212121;
+  --primary: #212121;             /* active tab / dark buttons */
+  --primary-foreground: #ffffff;
+  --secondary: #d2d2d2;           /* inactive tabs */
+  --secondary-foreground: #393e3e;
+  --muted: #f2f2f2;               /* search field, dropzone */
+  --muted-foreground: rgb(33 33 33 / 0.6);   /* secondary text: #212121 @ 60% */
+  --icon: #666666;                /* every secondary icon */
+  --icon-disabled: #b1b1b1;       /* every disabled icon */
+  --accent: #f2f2f2;              /* tile background */
+  --accent-foreground: #212121;
+  --destructive: #ff2f00;
+  --border: #e2e2e2;
+  --input: #e2e2e2;
+  --ring: #ff2f00;
+  --brand: #ff2f00;               /* signature orange-red */
+  --brand-soft: #f7e6e5;
+  --wall: #393e3e;
+}
+
+@theme inline {
+  --font-sans: "Roboto Flex", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Neue Haas Grotesk Display", "Helvetica Neue", Arial, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-icon: var(--icon);
+  --color-icon-disabled: var(--icon-disabled);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-wall: var(--wall);
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  /* headers: Neue Haas Grotesk Display, medium */
+  h1, h2, h3, h4, [data-slot="heading"] {
+    font-family: var(--font-display);
+    font-weight: 500;
+  }
+}
+
+.scrollbar-thin { scrollbar-width: thin; scrollbar-color: #d2d2d2 transparent; }
+
+@keyframes scan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

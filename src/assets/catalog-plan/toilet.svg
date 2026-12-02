@@ -1,0 +1,11 @@
+<svg viewBox="37.0 22.0 40.0 72.5" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg" overflow="visible">
+<rect x="37" y="22" width="40" height="22.5" fill="white"/>
+<path d="M42 22L42 44.5" stroke="#393E3E" stroke-width="0.7"/>
+<path d="M48 22L48 44.5" stroke="#393E3E" stroke-width="0.7"/>
+<path d="M54 22L54 44.5" stroke="#393E3E" stroke-width="0.7"/>
+<path d="M60 22L60 44.5" stroke="#393E3E" stroke-width="0.7"/>
+<path d="M66 22L66 44.5" stroke="#393E3E" stroke-width="0.7"/>
+<path d="M72 22L72 44.5" stroke="#393E3E" stroke-width="0.7"/>
+<ellipse cx="57" cy="69.5" rx="19" ry="25" stroke="#393E3E" stroke-width="0.7"/>
+<ellipse cx="57" cy="69.5" rx="13.5" ry="18" fill="#393E3E"/>
+</svg>

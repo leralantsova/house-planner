@@ -1,0 +1,6 @@
+<svg width="114" height="117" viewBox="0 0 114 117" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="48.5" y="44" width="17" height="37" fill="#393E3E"/>
+<circle cx="57" cy="55.5" r="19.5" fill="#FF2F00"/>
+<g clip-path="url(#c)"><path d="M-1.5 75.06L37.5 36.05M5.5 75.06L44.5 36.05M12.5 75.06L51.5 36.05M19.5 75.06L58.5 36.05M26.5 75.06L65.5 36.05M33.5 75.06L72.5 36.05M40.5 75.06L79.5 36.05M47.5 75.06L86.5 36.05M54.5 75.06L93.5 36.05M61.5 75.06L100.5 36.05M68.5 75.06L107.5 36.05M75.5 75.06L114.5 36.05M82.5 75.06L121.5 36.05" stroke="white" stroke-width="0.7"/></g>
+<defs><clipPath id="c"><circle cx="57" cy="55.5" r="19.5"/></clipPath></defs>
+</svg>

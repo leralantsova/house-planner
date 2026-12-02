@@ -1,0 +1,11 @@
+<svg width="114" height="117" viewBox="0 0 114 117" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="36" y="22" width="42" height="73" stroke="#393E3E" stroke-width="0.7"/>
+<g clip-path="url(#bunk-bed-c0)"><rect x="39" y="26.5" width="35" height="66" fill="#393E3E"/></g>
+<g clip-path="url(#bunk-bed-c0)"><path d="M37 44L76 95" stroke="white"/></g>
+<rect x="40" y="27.5" width="33" height="16" fill="white"/>
+<rect x="39" y="45.5" width="35" height="1" fill="white"/>
+<rect x="34" y="20" width="4" height="4" fill="#393E3E"/>
+<rect x="76" y="20" width="4" height="4" fill="#393E3E"/>
+<rect x="34" y="93" width="4" height="4" fill="#393E3E"/>
+<rect x="76" y="93" width="4" height="4" fill="#393E3E"/>
+<defs><clipPath id="bunk-bed-c0"><rect x="39" y="26.5" width="35" height="66"/></clipPath></defs></svg>
