@@ -16,14 +16,14 @@ const PALETTE_SHADED: Record<Role, string> = {
 
 /** Drawing style: architectural axonometry — near-white bodies, birch wood, black accents. */
 const PALETTE_DRAWING: Record<Role, string> = {
-  body: '#dedbd6',
+  body: '#ecebe8',
   light: '#ffffff',
-  dark: '#2c2f2f',
-  wood: '#dcc8ab',
-  metal: '#c4c8c8',
-  glass: '#e4eef1',
-  green: '#a3b597',
-  fabric: '#efedea',
+  dark: '#4a4e4e',
+  wood: '#e6d6bf',
+  metal: '#d6d9d9',
+  glass: '#eaf2f4',
+  green: '#b4c4a9',
+  fabric: '#f5f4f2',
   soil: '#6b5e52',
 }
 

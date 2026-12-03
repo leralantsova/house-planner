@@ -208,9 +208,9 @@ function Outline({ w, h, d, y = h / 2, x = 0 }: { w: number; h: number; d: numbe
 }
 
 // wall colours per 3D style (drawing: white rooms, near-black outside and section cut, like an axonometric drawing)
-const WALLS = { out: '#4a4e4e', in: '#fbfbfa', top: '#232626' }
+const WALLS = { out: '#8c9191', in: '#fdfdfc', top: '#393e3e' }
 function setWallStyle(drawing: boolean) {
-  Object.assign(WALLS, drawing ? { out: '#4a4e4e', in: '#fbfbfa', top: '#232626' } : { out: '#6b7070', in: '#f7f7f7', top: '#393e3e' })
+  Object.assign(WALLS, drawing ? { out: '#8c9191', in: '#fdfdfc', top: '#393e3e' } : { out: '#6b7070', in: '#f7f7f7', top: '#393e3e' })
 }
 
 function WallMesh({ wall, openings, centre, highlight, pickable }: {
@@ -668,9 +668,9 @@ export function SceneView({ active = true }: { active?: boolean }) {
         <PickerBridge />
         <StyleRig drawing={drawStyle} />
         {drawStyle ? (
-          // three flat tones: tops in full colour, left faces ~92 %, right faces ~84 %
+          // three flat tones: tops in full colour, left faces ~95 %, right faces ~90 %
           // (three.js divides diffuse light by π, hence the π-sized intensities)
-          <ambientLight intensity={0.7 * Math.PI} />
+          <ambientLight intensity={0.82 * Math.PI} />
         ) : (
           <>
             <ambientLight intensity={1.6} />
@@ -678,8 +678,8 @@ export function SceneView({ active = true }: { active?: boolean }) {
           </>
         )}
         <directionalLight
-          position={drawStyle ? [3.5, 7.5, 5.5] : [8, 16, 10]}
-          intensity={drawStyle ? 0.397 * Math.PI : 1.5}
+          position={drawStyle ? [2, 4.5, 3] : [8, 16, 10]}
+          intensity={drawStyle ? 0.234 * Math.PI : 1.5}
           castShadow
           shadow-mapSize={[2048, 2048]}
           shadow-camera-left={-20}

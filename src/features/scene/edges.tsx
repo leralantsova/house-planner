@@ -31,8 +31,8 @@ const lineMat = (color: string, opacity: number) =>
   new LineMaterial({ color: new THREE.Color(color).getHex(), linewidth: 1, transparent: opacity < 1, opacity, worldUnits: false })
 
 const MATS = {
-  line: lineMat('#393e3e', 0.85),
-  wall: lineMat('#1f2222', 1),
+  line: lineMat('#6f7474', 0.9),
+  wall: lineMat('#393e3e', 1),
   red: lineMat('#ff2f00', 1),
 }
 const noRaycast = () => {}
@@ -58,9 +58,9 @@ export function GeoEdges() {
     const zoom = (camera as THREE.OrthographicCamera).zoom ?? 60
     // hairlines that get thinner as you zoom out, so a whole house seen from afar stays light
     const k = Math.min(1.15, Math.max(0.6, Math.sqrt(zoom / 60)))
-    MATS.line.linewidth = 0.75 * k * dpr
-    MATS.wall.linewidth = 1.1 * k * dpr
-    MATS.red.linewidth = 1.1 * k * dpr
+    MATS.line.linewidth = Math.max(1, 0.5 * k * dpr)
+    MATS.wall.linewidth = Math.max(1, 0.7 * k * dpr)
+    MATS.red.linewidth = Math.max(1, 0.8 * k * dpr)
     for (const m of Object.values(MATS)) m.resolution.set(size.x, size.y)
 
     const meshes: THREE.Mesh[] = []
