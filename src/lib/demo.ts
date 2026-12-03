@@ -3,6 +3,7 @@ import { useStore } from './store'
 /**
  * Self-playing demo for screen recordings, opened by URL:
  *   ?demo=sofa   one-bedroom flat in 3D → push in on the sofa → hover → click → panel glides in
+ *   ?demo=build  the one-bedroom flat, finished, in the normal 3D interface — nothing plays
  *   ?demo=spin   the same flat, section cut on white, no interface, turning slowly around its centre
  * (spin needs ?demo=spin&bare&bg=ffffff&cut=1.3 — the link we share includes those)
  * Press Space to replay. Nothing here runs in a normal session.
@@ -185,6 +186,8 @@ export async function startDemo() {
   try { localStorage.setItem('hp-tool-hint-seen', '1') } catch { /* private mode */ }
   useStore.setState({ notify: () => {} } as never)
   buildFlat()
+  // ?demo=build — just the finished flat in the normal interface, nothing plays
+  if (mode === 'build') { useStore.setState({ notify: useStore.getInitialState().notify } as never); return }
   await sleep(800)
   const run = mode === 'spin' ? await spinScene() : await sofaScene()
   let busy = false
