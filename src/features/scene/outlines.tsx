@@ -1,5 +1,5 @@
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { hatchMaterial } from './materials'
 
@@ -37,6 +37,7 @@ const edgeMat = new THREE.ShaderMaterial({
     tD: { value: null },
     uTexel: { value: new THREE.Vector2() },
     uStep: { value: 1 },
+    uWall: { value: 1 },
     uRange: { value: 1 },
     uOut: { value: new THREE.Vector2() },
   },
@@ -48,6 +49,7 @@ const edgeMat = new THREE.ShaderMaterial({
     uniform sampler2D tD;
     uniform vec2 uTexel;
     uniform float uStep;
+    uniform float uWall;
     uniform float uRange;
     varying vec2 vUv;
 
@@ -74,9 +76,10 @@ const edgeMat = new THREE.ShaderMaterial({
       float e = max(edgeAt(uv, vec2(o.x, 0.0), k1), edgeAt(uv, vec2(0.0, o.y), k2));
       kind = e > 0.5 ? max(k1, k2) : 0.0;
       // walls and slabs: one more step outwards for a heavier line
-      if (e < 0.5) {
+      if (e < 0.5 && uWall > 0.5) {
         float k3, k4;
-        float w = max(edgeAt(uv - vec2(o.x, 0.0), vec2(o.x, 0.0), k3), edgeAt(uv - vec2(0.0, o.y), vec2(0.0, o.y), k4));
+        vec2 ow = uTexel * uWall;
+        float w = max(edgeAt(uv - vec2(ow.x, 0.0), vec2(o.x, 0.0), k3), edgeAt(uv - vec2(0.0, ow.y), vec2(0.0, o.y), k4));
         float kk = max(k3, k4);
         if (w > 0.5 && kk > 0.55 && kk < 0.85) { e = 1.0; kind = kk; }
       }
@@ -96,7 +99,7 @@ const edgeMat = new THREE.ShaderMaterial({
       }
       if (cov < 0.01) discard;
       vec3 c = red > 0.5 ? vec3(1.0, 0.184, 0.0) : vec3(0.224, 0.243, 0.243);
-      float a = kind > 0.55 ? 1.0 : 0.9;
+      float a = kind > 0.55 ? 0.95 : 0.8;
       gl_FragColor = vec4(c, a * smoothstep(0.0, 1.0, cov));
     }`,
   transparent: true,
@@ -123,6 +126,7 @@ export function Outlines() {
     return s
   }, [])
   const orthoCam = useMemo(() => new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), [])
+  const texPerCss = useRef(2)
 
   useEffect(() => {
     const dpr = gl.getPixelRatio()
@@ -134,8 +138,7 @@ export function Outlines() {
     target.setSize(w, h)
     edgeMat.uniforms.uTexel.value.set(1 / w, 1 / h)
     edgeMat.uniforms.uOut.value.set(1 / ow, 1 / oh)
-    // ≈0.9 CSS px wide lines at any pixel ratio
-    edgeMat.uniforms.uStep.value = Math.max(1, Math.round(ss * dpr * 0.9))
+    texPerCss.current = ss * dpr
   }, [gl, size, target])
   useEffect(() => () => { target.dispose(); Object.values(mats).forEach((m) => m.dispose()) }, [target, mats])
 
@@ -176,6 +179,11 @@ export function Outlines() {
 
     // 3. lines on top
     const cam = camera as THREE.OrthographicCamera
+    // hairlines: ~0.5 CSS px on furniture, ~0.9 on walls and slabs; thinner still when zoomed out,
+    // so a whole house seen from afar doesn't turn into a heavy outline
+    const k = Math.min(1.15, Math.max(0.55, Math.sqrt((cam.zoom ?? 60) / 60)))
+    edgeMat.uniforms.uStep.value = Math.max(1, Math.round(texPerCss.current * 0.5 * k))
+    edgeMat.uniforms.uWall.value = Math.round(texPerCss.current * 0.4 * k)
     edgeMat.uniforms.tN.value = target.texture
     edgeMat.uniforms.tD.value = target.depthTexture
     // orthographic depth is linear: scale it to metres, then to the zoom so thresholds stay in screen terms
