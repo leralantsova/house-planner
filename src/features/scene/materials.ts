@@ -2,7 +2,7 @@ import * as THREE from 'three'
 
 export type Role = 'body' | 'light' | 'dark' | 'wood' | 'metal' | 'glass' | 'green' | 'fabric' | 'soil'
 
-export const PALETTE: Record<Role, string> = {
+const PALETTE_SHADED: Record<Role, string> = {
   body: '#8e9292',
   light: '#f6f6f6',
   dark: '#3a3e3e',
@@ -12,6 +12,26 @@ export const PALETTE: Record<Role, string> = {
   green: '#86a07c',
   fabric: '#dcdcdc',
   soil: '#5b4f45',
+}
+
+/** Drawing style: architectural axonometry — near-white bodies, birch wood, black accents. */
+const PALETTE_DRAWING: Record<Role, string> = {
+  body: '#dedbd6',
+  light: '#ffffff',
+  dark: '#2c2f2f',
+  wood: '#dcc8ab',
+  metal: '#c4c8c8',
+  glass: '#e4eef1',
+  green: '#a3b597',
+  fabric: '#efedea',
+  soil: '#6b5e52',
+}
+
+/** Live palette; models read it while rendering, so switching style and remounting recolours everything. */
+export const PALETTE: Record<Role, string> = { ...PALETTE_DRAWING }
+
+export function setPaletteStyle(drawing: boolean) {
+  Object.assign(PALETTE, drawing ? PALETTE_DRAWING : PALETTE_SHADED)
 }
 
 const cache = new Map<string, THREE.Material>()

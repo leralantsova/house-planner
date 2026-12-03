@@ -1,6 +1,6 @@
 import { getRoomShape, snapShape } from '../../lib/room-shapes'
 import { Grid, Line, OrbitControls, OrthographicCamera } from '@react-three/drei'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { Callout } from '@/components/callout'
@@ -12,7 +12,7 @@ import {
 import { findEntity, useStore } from '@/lib/store'
 import type { Floor, Item, Opening, Room, Vec2, Wall } from '@/lib/types'
 import { FLOOR_HEIGHT, WALL_HEIGHT } from '@/lib/types'
-import { hatchMaterial, solid } from './materials'
+import { hatchMaterial, setPaletteStyle, solid } from './materials'
 import { ItemModel, type Highlight } from './models'
 import { wheelIntent } from '@/lib/wheel'
 import { Outlines } from './outlines'
@@ -108,6 +108,29 @@ function TrackpadPan() {
   return null
 }
 
+/**
+ * Drawing style: no tone mapping (whites stay white) and shadows only on the ground around the house,
+ * never across floors and furniture, so faces keep their flat tones.
+ */
+function StyleRig({ drawing }: { drawing: boolean }) {
+  const { gl, scene } = useThree()
+  useEffect(() => {
+    gl.toneMapping = drawing ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
+  }, [gl, drawing])
+  useFrame(() => {
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || m.userData.noPick) return
+      if (m.receiveShadow === drawing) {
+        m.receiveShadow = !drawing
+        const mat = m.material as THREE.Material | THREE.Material[]
+        ;(Array.isArray(mat) ? mat : [mat]).forEach((x) => (x.needsUpdate = true))
+      }
+    })
+  }, -1)
+  return null
+}
+
 function CameraRig() {
   const camera = useThree((s) => s.camera)
   const size = useThree((s) => s.size)
@@ -183,9 +206,11 @@ function Outline({ w, h, d, y = h / 2, x = 0 }: { w: number; h: number; d: numbe
   return <lineSegments geometry={geom} material={outlineMat} position={[x, y, 0]} renderOrder={999} userData={{ noPick: true }} />
 }
 
-const WALL_OUT = '#6b7070' // light enough that faces turned to/away from the sun read differently
-const WALL_IN = '#f7f7f7'
-const WALL_TOP = '#393e3e' // dark cap: outlines every wall from above, like the 2D plan
+// wall colours per 3D style (drawing: white rooms, near-black outside and section cut, like an axonometric drawing)
+const WALLS = { out: '#4a4e4e', in: '#fbfbfa', top: '#232626' }
+function setWallStyle(drawing: boolean) {
+  Object.assign(WALLS, drawing ? { out: '#4a4e4e', in: '#fbfbfa', top: '#232626' } : { out: '#6b7070', in: '#f7f7f7', top: '#393e3e' })
+}
 
 function WallMesh({ wall, openings, centre, highlight, pickable }: {
   wall: Wall; openings: Opening[]; centre: Vec2; highlight: Highlight; pickable: boolean
@@ -195,9 +220,9 @@ function WallMesh({ wall, openings, centre, highlight, pickable }: {
     const inside = wallInsideSign(wall, centre)
     const partition = wall.thickness < 0.2
     const tint = (c: string) => (highlight === 'hover' ? solid(new THREE.Color(c).lerp(new THREE.Color('#ff2f00'), 0.25).getStyle()) : solid(c))
-    const outer = wall.color ?? (partition ? WALL_IN : WALL_OUT)
-    const inner = partition ? outer : WALL_IN
-    const top = wall.color ? new THREE.Color(wall.color).multiplyScalar(0.8).getStyle() : partition ? '#3a3e3e' : WALL_TOP
+    const outer = wall.color ?? (partition ? WALLS.in : WALLS.out)
+    const inner = partition ? outer : WALLS.in
+    const top = wall.color ? new THREE.Color(wall.color).multiplyScalar(0.8).getStyle() : WALLS.top
     const pz = partition || inside > 0 ? tint(inner) : tint(outer)
     const nz = partition || inside < 0 ? tint(inner) : tint(outer)
     const end = tint(outer)
@@ -265,7 +290,7 @@ function WallBand({ wall }: { wall: Wall }) {
   const gap = FLOOR_HEIGHT - WALL_HEIGHT
   const L = wallLengthOf(wall)
   return (
-    <mesh position={[(wall.x1 + wall.x2) / 2, -gap / 2, (wall.z1 + wall.z2) / 2]} rotation={[0, -wallAngle(wall), 0]} material={solid(wall.color ?? WALL_OUT)} userData={{ noPick: true }} castShadow>
+    <mesh position={[(wall.x1 + wall.x2) / 2, -gap / 2, (wall.z1 + wall.z2) / 2]} rotation={[0, -wallAngle(wall), 0]} material={solid(wall.color ?? WALLS.out)} userData={{ noPick: true }} castShadow>
       <boxGeometry args={[L + wall.thickness - 0.004, gap, wall.thickness]} />
     </mesh>
   )
@@ -558,6 +583,10 @@ export function SceneView({ active = true }: { active?: boolean }) {
   const floors = useStore((s) => s.doc.floors)
   const floorIndex = useStore((s) => s.floorIndex)
   const tool = useStore((s) => s.tool)
+  const drawStyle = useStore((s) => s.drawStyle)
+  // palettes are read while the models render; FloorGroups are keyed by style so they rebuild with them
+  setPaletteStyle(drawStyle)
+  setWallStyle(drawStyle)
   const wrap = useRef<HTMLDivElement>(null)
   const controlsRef = useRef<{ enabled: boolean } | null>(null)
   const down = useRef<{ x: number; y: number; captured: boolean } | null>(null)
@@ -636,11 +665,20 @@ export function SceneView({ active = true }: { active?: boolean }) {
         <CameraRig />
         <TrackpadPan />
         <PickerBridge />
-        <ambientLight intensity={1.6} />
-        <hemisphereLight args={['#ffffff', '#d8d8d8', 0.6]} />
+        <StyleRig drawing={drawStyle} />
+        {drawStyle ? (
+          // three flat tones: tops in full colour, left faces ~92 %, right faces ~84 %
+          // (three.js divides diffuse light by π, hence the π-sized intensities)
+          <ambientLight intensity={0.7 * Math.PI} />
+        ) : (
+          <>
+            <ambientLight intensity={1.6} />
+            <hemisphereLight args={['#ffffff', '#d8d8d8', 0.6]} />
+          </>
+        )}
         <directionalLight
-          position={[8, 16, 10]}
-          intensity={1.5}
+          position={drawStyle ? [3.5, 7.5, 5.5] : [8, 16, 10]}
+          intensity={drawStyle ? 0.397 * Math.PI : 1.5}
           castShadow
           shadow-mapSize={[2048, 2048]}
           shadow-camera-left={-20}
@@ -666,7 +704,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
           <planeGeometry args={[400, 400]} />
           <shadowMaterial opacity={0.07} />
         </mesh>
-        {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
+        {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id + (drawStyle ? 'd' : 's')} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
         <Previews />
         <Outlines />
       </Canvas>

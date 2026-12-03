@@ -49,6 +49,9 @@ interface State {
   projects: ProjectMeta[]
   shortcutsOpen: boolean
   roofVisible: boolean
+  /** 3D look: flat architectural drawing (default) or the older shaded render */
+  drawStyle: boolean
+  toggleDrawStyle: () => void
   toggleRoofVisible: () => void
   /** world point where the hovered object was hit (3D), for the callout anchor */
   hoverPoint: [number, number, number] | null
@@ -215,6 +218,12 @@ export const useStore = create<State>()((set, get) => ({
   projects: listProjects(),
   shortcutsOpen: false,
   roofVisible: false,
+  drawStyle: (() => { try { return localStorage.getItem('hp-draw-style') !== '0' } catch { return true } })(),
+  toggleDrawStyle: () => {
+    const v = !get().drawStyle
+    try { localStorage.setItem('hp-draw-style', v ? '1' : '0') } catch { /* private mode */ }
+    set({ drawStyle: v })
+  },
   floorMenuOpen: false,
   setFloorMenuOpen: (floorMenuOpen) => set({ floorMenuOpen }),
   toggleRoofVisible: () => set({ roofVisible: !get().roofVisible }),

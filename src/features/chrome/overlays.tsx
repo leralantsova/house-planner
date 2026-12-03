@@ -3,8 +3,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { getRoomShape } from '@/lib/room-shapes'
 import {
   ArrowDown, Link2, ArrowUp, ChevronDown, CircleHelp, CirclePlus, Copy, Eye, EyeOff, GripVertical, Layers, Pencil, Download, FilePlus2, FileUp, FolderDown, Maximize, Trash2,
-  Redo2, RotateCcw, RotateCw, Ruler, Grid2x2, Share2, Undo2,
-} from 'lucide-react'
+  Redo2, RotateCcw, RotateCw, Ruler, Grid2x2, Share2, Undo2, PenLine } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -282,6 +281,8 @@ export function ViewSwitch() {
   const camera = useStore((s) => s.camera)
   const hasRoof = useStore((s) => s.doc.floors[s.floorIndex].roof)
   const roofVisible = useStore((s) => s.roofVisible)
+  const drawStyle = useStore((s) => s.drawStyle)
+  const toggleDrawStyle = useStore((s) => s.toggleDrawStyle)
   const toggleRoofVisible = useStore((s) => s.toggleRoofVisible)
   const ctl = (label: string, icon: React.ReactNode, onClick: () => void, active = false) => (
     <Tooltip key={label}>
@@ -337,6 +338,7 @@ export function ViewSwitch() {
         {view === '3d' && ctl('Rotate left', <RotateCcw className="size-4" />, () => camera('left'))}
         {view === '3d' && ctl('Rotate right', <RotateCw className="size-4" />, () => camera('right'))}
         {view === '3d' && ctl('Top view', <Grid2x2 className="size-4" />, () => camera('top'))}
+        {view === '3d' && ctl(drawStyle ? 'Drawing style — switch to shaded' : 'Shaded — switch to drawing style', <PenLine className="size-4" />, toggleDrawStyle, drawStyle)}
         {view === '3d' && hasRoof && ctl(roofVisible ? 'Hide roof' : 'Show roof', roofVisible ? <Eye className="size-4" /> : <EyeOff className="size-4" />, toggleRoofVisible, !roofVisible)}
         {ctl('Fit to plan', <Maximize className="size-4" />, () => camera('reset'))}
         {ctl(measuring ? 'Stop measuring' : 'Ruler — measure distances', <Ruler className="size-4" />, toggleRuler, measuring)}
