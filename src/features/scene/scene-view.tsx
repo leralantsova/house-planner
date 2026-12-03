@@ -177,11 +177,18 @@ function WallMesh({ wall, openings, centre, highlight, pickable }: {
   }, [wall, centre, highlight])
   return (
     <group position={[wall.x1, 0, wall.z1]} rotation={[0, -wallAngle(wall), 0]} userData={pickable ? { pick: { kind: 'wall', id: wall.id }, outline: 'wall' } : { solid: true, outline: 'wall' }}>
-      {pieces.map((p, i) => (
-        <mesh key={i} position={[(p.from + p.to) / 2, (p.bottom + p.top) / 2, 0]} material={mats} castShadow receiveShadow>
-          <boxGeometry args={[p.to - p.from, p.top - p.bottom, wall.thickness]} />
-        </mesh>
-      ))}
+      {pieces.map((p, i) => {
+        // ends stop 2 mm short of the corner: where a wall meets another one its end face would lie exactly
+        // in the other wall's face and the two would flicker (z-fighting) as the camera turns
+        const L = wallLengthOf(wall), t = wall.thickness, e = 0.002
+        const from = p.from <= -t / 2 + 1e-6 ? p.from + e : p.from
+        const to = p.to >= L + t / 2 - 1e-6 ? p.to - e : p.to
+        return (
+          <mesh key={i} position={[(from + to) / 2, (p.bottom + p.top) / 2, 0]} material={mats} castShadow receiveShadow>
+            <boxGeometry args={[to - from, p.top - p.bottom, t]} />
+          </mesh>
+        )
+      })}
       {highlight === 'selected' && <Outline w={wallLengthOf(wall) + wall.thickness} h={wall.height} d={wall.thickness} x={wallLengthOf(wall) / 2} />}
     </group>
   )
@@ -231,7 +238,7 @@ function WallBand({ wall }: { wall: Wall }) {
   const L = wallLengthOf(wall)
   return (
     <mesh position={[(wall.x1 + wall.x2) / 2, -gap / 2, (wall.z1 + wall.z2) / 2]} rotation={[0, -wallAngle(wall), 0]} material={solid(wall.color ?? WALL_OUT)} userData={{ noPick: true }} castShadow>
-      <boxGeometry args={[L + wall.thickness, gap, wall.thickness]} />
+      <boxGeometry args={[L + wall.thickness - 0.004, gap, wall.thickness]} />
     </mesh>
   )
 }
@@ -247,7 +254,7 @@ function stairHoles(below: Floor | undefined): Vec2[][] {
     }))
 }
 
-function RoomSlab({ room, highlight, pickable, holes = [] }: { room: Room; highlight: Highlight; pickable: boolean; holes?: Vec2[][] }) {
+function RoomSlab({ room, highlight, pickable, holes = [], lift = 0 }: { room: Room; highlight: Highlight; pickable: boolean; holes?: Vec2[][]; lift?: number }) {
   const geom = useMemo(() => {
     const shape = new THREE.Shape(room.points.map(([x, z]) => new THREE.Vector2(x, -z)))
     // a hole only where the whole flight sits inside this room (a hole crossing the outline would break the slab)
@@ -261,7 +268,7 @@ function RoomSlab({ room, highlight, pickable, holes = [] }: { room: Room; highl
   }, [room.points, holes])
   const mat = highlight === 'selected' ? solid('#ffd9cf') : highlight === 'hover' ? solid('#ffe6df') : solid(room.color)
   return (
-    <mesh geometry={geom} position={[0, -0.12, 0]} material={mat} receiveShadow userData={pickable ? { pick: { kind: 'room', id: room.id }, outline: 'wall' } : { solid: true, outline: 'wall' }} />
+    <mesh geometry={geom} position={[0, -0.12 + lift, 0]} material={mat} receiveShadow userData={pickable ? { pick: { kind: 'room', id: room.id }, outline: 'wall' } : { solid: true, outline: 'wall' }} />
   )
 }
 
@@ -326,7 +333,8 @@ function FloorGroup({ floor, level, active, below }: { floor: Floor; level: numb
     selection?.kind === kind && selection.id === id ? 'selected' : hover?.kind === kind && hover.id === id ? 'hover' : 'none'
   return (
     <group position={[0, level * FLOOR_HEIGHT, 0]}>
-      {floor.rooms.map((r) => <RoomSlab key={r.id} room={r} highlight={hl('room', r.id)} pickable={active} holes={holes} />)}
+      {/* rooms drawn over each other (a bedroom inside a larger room) sit 1.5 mm apart so their floors don't flicker */}
+      {floor.rooms.map((r, i) => <RoomSlab key={r.id} room={r} highlight={hl('room', r.id)} pickable={active} holes={holes} lift={i * 0.0015} />)}
       {floor.walls.map((w) => (
         <WallMesh key={w.id} wall={w} openings={floor.openings} centre={centre} highlight={hl('wall', w.id)} pickable={active} />
       ))}
