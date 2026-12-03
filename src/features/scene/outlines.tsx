@@ -1,6 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { isSmoothGeometry } from './edges'
 import { hatchMaterial } from './materials'
 
 /**
@@ -10,7 +11,8 @@ import { hatchMaterial } from './materials'
  */
 
 // alpha in the normal pass tags what kind of surface a pixel is
-const KIND = { line: 0.4, wall: 0.7, red: 1.0 }
+// occ: flat-sided mesh — its lines come from edges.tsx; here it only hides what is behind it
+const KIND = { occ: 0.2, line: 0.4, wall: 0.7, red: 1.0 }
 
 const normalMat = (kind: number) =>
   new THREE.ShaderMaterial({
@@ -59,7 +61,7 @@ const edgeMat = new THREE.ShaderMaterial({
       float da = texture2D(tD, uv).x * uRange;
       float db = texture2D(tD, uv + off).x * uRange;
       kind = max(a.a, b.a);
-      if (a.a < 0.1 && b.a < 0.1) return 0.0;                 // background on both sides
+      if (a.a < 0.3 && b.a < 0.3) return 0.0;                 // background / flat-sided meshes only: their lines are geometry
       if ((a.a < 0.1) != (b.a < 0.1)) return 1.0;             // silhouette against the sky/ground
       vec3 na = a.rgb * 2.0 - 1.0, nb = b.rgb * 2.0 - 1.0;
       float crease = dot(na, nb) < 0.85 ? 1.0 : 0.0;          // a fold of more than ~30°
@@ -111,7 +113,7 @@ const OUTLINE_SKIP = (o: THREE.Object3D) => o.userData.noOutline === true
 
 export function Outlines() {
   const { gl, scene, camera, size } = useThree()
-  const mats = useMemo(() => ({ line: normalMat(KIND.line), wall: normalMat(KIND.wall), red: normalMat(KIND.red) }), [])
+  const mats = useMemo(() => ({ occ: normalMat(KIND.occ), line: normalMat(KIND.line), wall: normalMat(KIND.wall), red: normalMat(KIND.red) }), [])
   const target = useMemo(() => {
     const t = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter })
     t.depthTexture = new THREE.DepthTexture(1, 1)
@@ -161,7 +163,7 @@ export function Outlines() {
       const plain = mat && ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial || (mat as THREE.MeshBasicMaterial).isMeshBasicMaterial || (mat as THREE.MeshLambertMaterial).isMeshLambertMaterial)
       if (!isHatch && (!plain || (mat.transparent && mat.opacity < 0.99) || !mat.depthWrite)) { hidden.push(o); o.visible = false; return }
       swapped.push([m, m.material])
-      const kind = isHatch || mat.userData?.red ? 'red' : m.userData.outline === 'wall' || o.parent?.userData.outline === 'wall' ? 'wall' : 'line'
+      const kind = !isSmoothGeometry(m.geometry) ? 'occ' : isHatch || mat.userData?.red ? 'red' : 'line'
       m.material = mats[kind]
     })
     const bg = scene.background
@@ -183,7 +185,7 @@ export function Outlines() {
     // so a whole house seen from afar doesn't turn into a heavy outline
     const k = Math.min(1.15, Math.max(0.55, Math.sqrt((cam.zoom ?? 60) / 60)))
     edgeMat.uniforms.uStep.value = Math.max(1, Math.round(texPerCss.current * 0.5 * k))
-    edgeMat.uniforms.uWall.value = Math.round(texPerCss.current * 0.4 * k)
+    edgeMat.uniforms.uWall.value = 0
     edgeMat.uniforms.tN.value = target.texture
     edgeMat.uniforms.tD.value = target.depthTexture
     // orthographic depth is linear: scale it to metres, then to the zoom so thresholds stay in screen terms

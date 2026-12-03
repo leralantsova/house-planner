@@ -15,6 +15,7 @@ import { FLOOR_HEIGHT, WALL_HEIGHT } from '@/lib/types'
 import { hatchMaterial, setPaletteStyle, solid } from './materials'
 import { ItemModel, type Highlight } from './models'
 import { wheelIntent } from '@/lib/wheel'
+import { GeoEdges } from './edges'
 import { Outlines } from './outlines'
 
 /* ------------------------------------------------------------------ picking bridge */
@@ -706,6 +707,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
         </mesh>
         {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id + (drawStyle ? 'd' : 's')} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
         <Previews />
+        <GeoEdges />
         <Outlines />
       </Canvas>
       <LabelOverlay active={active} />
