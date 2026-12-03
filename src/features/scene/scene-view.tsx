@@ -95,6 +95,9 @@ function CameraRig() {
   const level = useStore((s) => s.floorIndex)
   const floor = useStore((s) => s.doc.floors[s.floorIndex])
   const fitted = useRef<object | null>(null)
+  const invalidate = useThree((s) => s.invalidate)
+  // handle for scripted demos (screen recordings): camera, orbit controls and a redraw
+  ;(window as unknown as { __three?: object }).__three = { camera, controls, invalidate }
 
   const iso = () => {
     if (!controls) return
