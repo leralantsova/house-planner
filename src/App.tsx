@@ -1,3 +1,4 @@
+import { startDemo } from '@/lib/demo'
 import { RENDER } from '@/lib/render-mode'
 import { useEffect } from 'react'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -99,6 +100,7 @@ function useShortcuts() {
 export default function App() {
   const screen = useStore((s) => s.screen)
   useSharedLink()
+  useEffect(() => { startDemo() }, [])
   return (
     <TooltipProvider>
       {screen === 'projects' ? <ProjectsPage /> : <Editor />}

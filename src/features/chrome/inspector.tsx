@@ -316,6 +316,7 @@ export function Inspector() {
   if (!selection || !entity || shortcutsOpen || selection.kind === 'measure') return null
   return (
     <div
+      data-demo-panel
       className="absolute right-4 top-[88px] z-20 flex w-[260px] flex-col gap-3.5 rounded-[12px] bg-card p-3.5 leading-[1.2] shadow-none"
       onPointerDown={(e) => e.stopPropagation()}
     >
