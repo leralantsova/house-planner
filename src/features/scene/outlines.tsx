@@ -18,19 +18,25 @@ const normalMat = (kind: number) =>
   new THREE.ShaderMaterial({
     uniforms: { uKind: { value: kind } },
     vertexShader: /* glsl */ `
+      #include <clipping_planes_pars_vertex>
       varying vec3 vN;
       void main() {
         vN = normalize(normalMatrix * normal);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        #include <clipping_planes_vertex>
+        gl_Position = projectionMatrix * mvPosition;
       }`,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       uniform float uKind;
       varying vec3 vN;
       void main() {
+        #include <clipping_planes_fragment>
         vec3 n = normalize(gl_FrontFacing ? vN : -vN);
         gl_FragColor = vec4(n * 0.5 + 0.5, uKind);
       }`,
     side: THREE.DoubleSide,
+    clipping: true,
   })
 
 const edgeMat = new THREE.ShaderMaterial({

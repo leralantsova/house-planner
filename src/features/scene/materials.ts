@@ -89,6 +89,18 @@ export const ghostMaterial = new THREE.MeshBasicMaterial({
   depthWrite: false,
 })
 
+/** Flat warm tint for a hovered or selected object — the same fill the room floors use. */
+export const tintMaterial = (state: 'hover' | 'selected') => {
+  const key = `tint|${state}`
+  let m = cache.get(key)
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: state === 'selected' ? '#ffd9cf' : '#ffe6df', roughness: 0.9 })
+    m.userData.red = true
+    cache.set(key, m)
+  }
+  return m
+}
+
 export const hoverMaterialFor = (color: string) => {
   const key = `hover|${color}`
   let m = cache.get(key)

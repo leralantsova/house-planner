@@ -2,7 +2,7 @@ import { FLOOR_HEIGHT } from '@/lib/types'
 import { createContext, useContext, useMemo } from 'react'
 import * as THREE from 'three'
 import type { ModelKind } from '@/lib/catalog'
-import { ghostMaterial, hatchMaterial, hoverMaterialFor, PALETTE, solid, type Role } from './materials'
+import { ghostMaterial, PALETTE, solid, tintMaterial, type Role } from './materials'
 
 export type Highlight = 'none' | 'hover' | 'selected' | 'ghost'
 
@@ -423,12 +423,12 @@ export function ItemModel({
 }: { kind: ModelKind; w: number; d: number; h: number; color?: string; highlight?: Highlight }) {
   const getMat = useMemo(() => {
     return (role: Role): THREE.Material => {
-      if (highlight === 'selected') return hatchMaterial
+      if (highlight === 'selected') return role === 'glass' ? solid('#ffd9cf', { opacity: 0.45 }) : tintMaterial('selected')
       if (highlight === 'ghost') return ghostMaterial
       const roles = finishRoles(kind)
       const idx = color ? roles.indexOf(role) : -1
       const base = idx < 0 ? PALETTE[role] : idx === 0 ? color! : shade(color!, 0.88)
-      if (highlight === 'hover') return hoverMaterialFor(base)
+      if (highlight === 'hover') return role === 'glass' ? solid('#ffe6df', { opacity: 0.45 }) : tintMaterial('hover')
       if (role === 'glass') return solid(base, { opacity: 0.45 })
       return solid(base)
     }

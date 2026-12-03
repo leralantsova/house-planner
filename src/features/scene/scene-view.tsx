@@ -15,6 +15,7 @@ import { FLOOR_HEIGHT, WALL_HEIGHT } from '@/lib/types'
 import { hatchMaterial, setPaletteStyle, solid } from './materials'
 import { ItemModel, type Highlight } from './models'
 import { wheelIntent } from '@/lib/wheel'
+import { RENDER } from '@/lib/render-mode'
 import { GeoEdges } from './edges'
 import { Outlines } from './outlines'
 
@@ -118,9 +119,26 @@ function StyleRig({ drawing }: { drawing: boolean }) {
   useEffect(() => {
     gl.toneMapping = drawing ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping
   }, [gl, drawing])
+  // section cut for showreel renders: clip everything above RENDER.cut; inside faces seen through
+  // the cut are painted dark, which reads as the solid section of walls and furniture
+  useEffect(() => {
+    if (RENDER.cut == null) return
+    gl.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), RENDER.cut)]
+  }, [gl])
   useFrame(() => {
     scene.traverse((o) => {
       const m = o as THREE.Mesh
+      if (RENDER.cut != null && m.isMesh && !m.userData.isEdge) {
+        for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.Material[]) {
+          if (mat.userData.cutFace || !(mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) continue
+          mat.userData.cutFace = true
+          mat.side = THREE.DoubleSide
+          mat.onBeforeCompile = (sh) => {
+            sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  if (!gl_FrontFacing) gl_FragColor = vec4(0.16, 0.17, 0.17, 1.0);')
+          }
+          mat.needsUpdate = true
+        }
+      }
       if (!m.isMesh || m.userData.noPick) return
       if (m.receiveShadow === drawing) {
         m.receiveShadow = !drawing
@@ -138,8 +156,8 @@ function CameraRig() {
   const sidebarOpen = useStore((s) => s.sidebarOpen)
   useEffect(() => {
     // shift the projection centre so the model sits in the free space right of the sidebar
-    const shift = sidebarOpen ? 140 : 0
-    camera.setViewOffset(size.width, size.height, -shift, 10, size.width, size.height)
+    const shift = sidebarOpen && !RENDER.bare ? 140 : 0
+    camera.setViewOffset(size.width, size.height, -shift, RENDER.bare ? 0 : 10, size.width, size.height)
     camera.updateProjectionMatrix()
   }, [camera, size, sidebarOpen])
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
@@ -370,8 +388,8 @@ function ItemMesh({ item, highlight, pickable }: { item: Item; highlight: Highli
   const c = getCatalog(item.catalogId)
   return (
     <group position={[item.x, 0, item.z]} rotation={[0, -item.rotation, 0]} userData={pickable ? { pick: { kind: 'item', id: item.id } } : { solid: true }}>
-      <ItemModel kind={c.model} w={item.w} d={item.d} h={item.h} color={item.color} highlight={highlight === 'selected' ? 'none' : highlight} />
-      {highlight === 'selected' && <Outline w={item.w} h={Math.max(item.h, 0.02)} d={item.d} />}
+      {/* hover and selection fill the object with the same warm tint as a hovered room floor */}
+      <ItemModel kind={c.model} w={item.w} d={item.d} h={item.h} color={item.color} highlight={highlight} />
     </group>
   )
 }
@@ -652,7 +670,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
       }}
     >
       <Canvas shadows frameloop={active ? 'always' : 'never'} dpr={[1, 2]} gl={{ preserveDrawingBuffer: true, antialias: true }}>
-        <color attach="background" args={['#e7e7e7']} />
+        <color attach="background" args={[RENDER.bg ?? '#e7e7e7']} />
         <OrthographicCamera makeDefault position={[18, 18, 18]} zoom={60} near={-200} far={400} />
         <OrbitControls
           ref={controlsRef as never}
@@ -688,7 +706,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
           shadow-camera-bottom={-20}
           shadow-bias={-0.0004}
         />
-        <Grid
+        {!RENDER.bare && <Grid
           position={[0, -0.125, 0]}
           infiniteGrid
           cellSize={0.5}
@@ -700,11 +718,13 @@ export function SceneView({ active = true }: { active?: boolean }) {
           fadeDistance={90}
           fadeStrength={1.2}
           userData={{ noPick: true }}
-        />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.124, 0]} receiveShadow userData={{ noPick: true }}>
-          <planeGeometry args={[400, 400]} />
-          <shadowMaterial opacity={0.07} />
-        </mesh>
+        />}
+        {!RENDER.bare && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.124, 0]} receiveShadow userData={{ noPick: true }}>
+            <planeGeometry args={[400, 400]} />
+            <shadowMaterial opacity={0.07} />
+          </mesh>
+        )}
         {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id + (drawStyle ? 'd' : 's')} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
         <Previews />
         <GeoEdges />

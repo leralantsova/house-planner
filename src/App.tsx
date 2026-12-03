@@ -1,3 +1,4 @@
+import { RENDER } from '@/lib/render-mode'
 import { useEffect } from 'react'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { finishTool } from '@/lib/controller'
@@ -128,14 +129,18 @@ function Editor() {
           <SceneView active={view === '3d'} />
         </div>
         {view === '2d' && <PlanView />}
-        <Sidebar />
-        <TopBar />
-        <Inspector />
-        <ViewSwitch />
-        <FloorSelector />
-        <ToolHint />
-        <Toast />
-        <ShortcutsPanel />
+        {!RENDER.bare && (
+          <>
+            <Sidebar />
+            <TopBar />
+            <Inspector />
+            <ViewSwitch />
+            <FloorSelector />
+            <ToolHint />
+            <Toast />
+            <ShortcutsPanel />
+          </>
+        )}
       </main>
     </>
   )
