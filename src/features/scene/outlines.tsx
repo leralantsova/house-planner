@@ -128,7 +128,8 @@ export function Outlines() {
     const dpr = gl.getPixelRatio()
     const ow = Math.max(1, Math.floor(size.width * dpr)), oh = Math.max(1, Math.floor(size.height * dpr))
     // render the line pass at 2× (capped so huge screens stay fast), then average down
-    const ss = Math.min(2, Math.sqrt(16e6 / (ow * oh)))
+    // ?render (offline video capture on a CPU renderer): no supersampling, the capture is already at 2× pixel ratio
+    const ss = /[?&]render/.test(location.search) ? 1 : Math.min(2, Math.sqrt(16e6 / (ow * oh)))
     const w = Math.round(ow * ss), h = Math.round(oh * ss)
     target.setSize(w, h)
     edgeMat.uniforms.uTexel.value.set(1 / w, 1 / h)

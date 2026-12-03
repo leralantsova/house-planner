@@ -1,3 +1,4 @@
+import { wheelIntent } from '@/lib/wheel'
 import { getRoomShape, snapShape } from '../../lib/room-shapes'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Callout } from '@/components/callout'
@@ -175,7 +176,7 @@ export function PlanView() {
     }
   }, [])
 
-  // non-passive wheel zoom
+  // non-passive wheel: zoom with a mouse wheel or pinch, pan with two fingers on a trackpad
   useEffect(() => {
     const el = wrap.current
     if (!el) return
@@ -184,7 +185,13 @@ export function PlanView() {
       const r = el.getBoundingClientRect()
       const mx = e.clientX - r.left, my = e.clientY - r.top
       const c = camRef.current
-      const s = Math.max(10, Math.min(400, c.s * Math.exp(-e.deltaY * 0.0015)))
+      if (wheelIntent(e) === 'pan') {
+        setCam({ s: c.s, ox: c.ox - e.deltaX, oy: c.oy - e.deltaY })
+        return
+      }
+      // pinch gestures arrive as small ctrl+wheel steps: zoom them a little faster
+      const k = e.ctrlKey ? 0.01 : 0.0015
+      const s = Math.max(10, Math.min(400, c.s * Math.exp(-e.deltaY * k)))
       setCam({ s, ox: mx - ((mx - c.ox) * s) / c.s, oy: my - ((my - c.oy) * s) / c.s })
     }
     el.addEventListener('wheel', onWheel, { passive: false })

@@ -14,6 +14,7 @@ import type { Floor, Item, Opening, Room, Vec2, Wall } from '@/lib/types'
 import { FLOOR_HEIGHT, WALL_HEIGHT } from '@/lib/types'
 import { hatchMaterial, solid } from './materials'
 import { ItemModel, type Highlight } from './models'
+import { wheelIntent } from '@/lib/wheel'
 import { Outlines } from './outlines'
 
 /* ------------------------------------------------------------------ picking bridge */
@@ -79,6 +80,33 @@ function PickerBridge() {
 }
 
 /* ------------------------------------------------------------------ camera */
+
+/** Two-finger trackpad scroll moves the view (OrbitControls would zoom); pinch and mouse wheel still zoom. */
+function TrackpadPan() {
+  const { camera, gl, controls, invalidate } = useThree() as unknown as {
+    camera: THREE.OrthographicCamera; gl: THREE.WebGLRenderer; controls: { target: THREE.Vector3; update: () => void } | null; invalidate: () => void
+  }
+  useEffect(() => {
+    const host = gl.domElement.parentElement
+    if (!host) return
+    const onWheel = (e: WheelEvent) => {
+      if (!controls || wheelIntent(e) !== 'pan') return
+      e.preventDefault()
+      e.stopPropagation() // capture phase: keeps it from reaching OrbitControls' zoom
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0)
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1)
+      const k = 1 / camera.zoom
+      const move = right.multiplyScalar(e.deltaX * k).add(up.multiplyScalar(-e.deltaY * k))
+      camera.position.add(move)
+      controls.target.add(move)
+      controls.update()
+      invalidate()
+    }
+    host.addEventListener('wheel', onWheel, { passive: false, capture: true })
+    return () => host.removeEventListener('wheel', onWheel, { capture: true })
+  }, [camera, gl, controls, invalidate])
+  return null
+}
 
 function CameraRig() {
   const camera = useThree((s) => s.camera)
@@ -606,6 +634,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
           mouseButtons={{ LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }}
         />
         <CameraRig />
+        <TrackpadPan />
         <PickerBridge />
         <ambientLight intensity={1.6} />
         <hemisphereLight args={['#ffffff', '#d8d8d8', 0.6]} />
