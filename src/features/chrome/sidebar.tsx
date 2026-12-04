@@ -168,8 +168,8 @@ export function Sidebar() {
       <div className="absolute left-4 top-6 z-20">
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="outline" size="icon-lg" className="size-10 rounded-[12px] border-0 bg-card shadow-none hover:bg-white" onClick={() => setOpen(true)} aria-label="Open panel">
-              <PanelLeft />
+            <Button variant="ghost" size="icon-lg" className="size-10 rounded-[12px] border-0 bg-transparent shadow-none hover:bg-black/[0.06]" onClick={() => setOpen(true)} aria-label="Open panel">
+              <PanelLeft className="text-icon" />
             </Button>
           </TooltipTrigger>
           <TooltipContent side="right">Open panel</TooltipContent>
