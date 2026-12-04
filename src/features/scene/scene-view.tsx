@@ -46,7 +46,7 @@ function PickerBridge() {
     bridge3d.current = {
       toWorld: (cx, cy) => {
         setRay(cx, cy)
-        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -level * FLOOR_HEIGHT)
+        const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
         const hit = new THREE.Vector3()
         return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null
       },
@@ -172,7 +172,7 @@ function CameraRig() {
   const iso = () => {
     if (!controls) return
     const b = floorBounds(floor)
-    const t = new THREE.Vector3(b.cx, level * FLOOR_HEIGHT, b.cz)
+    const t = new THREE.Vector3(b.cx, 0, b.cz)
     controls.target.copy(t)
     camera.position.set(t.x - 10, t.y + 22, t.z + 13)
     const size = Math.max(b.w, b.d, 6)
@@ -194,7 +194,7 @@ function CameraRig() {
   useEffect(() => {
     if (!controls) return
     const t = controls.target
-    t.y = level * FLOOR_HEIGHT
+    t.y = 0
     controls.update()
   }, [level, controls])
 
@@ -394,7 +394,7 @@ function ItemMesh({ item, highlight, pickable }: { item: Item; highlight: Highli
   )
 }
 
-function FloorGroup({ floor, level, active, below }: { floor: Floor; level: number; active: boolean; below?: Floor }) {
+function FloorGroup({ floor, active, below }: { floor: Floor; level: number; active: boolean; below?: Floor }) {
   const holes = useMemo(() => stairHoles(below), [below])
   const selection = useStore((s) => (active ? s.selection : null))
   const hover = useStore((s) => (active ? s.hover : null))
@@ -404,14 +404,14 @@ function FloorGroup({ floor, level, active, below }: { floor: Floor; level: numb
   const hl = (kind: string, id: string): Highlight =>
     selection?.kind === kind && selection.id === id ? 'selected' : hover?.kind === kind && hover.id === id ? 'hover' : 'none'
   return (
-    <group position={[0, level * FLOOR_HEIGHT, 0]}>
+    <group position={[0, 0, 0]}>
       {/* rooms drawn over each other (a bedroom inside a larger room) sit 1.5 mm apart so their floors don't flicker */}
       {floor.rooms.map((r, i) => <RoomSlab key={r.id} room={r} highlight={hl('room', r.id)} pickable={active} holes={holes} lift={i * 0.0015} />)}
       {floor.walls.map((w) => (
         <WallMesh key={w.id} wall={w} openings={floor.openings} centre={centre} highlight={hl('wall', w.id)} pickable={active} />
       ))}
       {/* upper floors: close the gap down to the floor below so storeys read as one facade */}
-      {level > 0 && floor.walls.filter((w) => w.thickness >= 0.2).map((w) => <WallBand key={'band' + w.id} wall={w} />)}
+      {false && floor.walls.filter((w) => w.thickness >= 0.2).map((w) => <WallBand key={'band' + w.id} wall={w} />)}
       {floor.openings.map((o) => {
         const w = floor.walls.find((x) => x.id === o.wallId)
         return w ? <OpeningMesh key={o.id} o={o} wall={w} highlight={hl('opening', o.id)} pickable={active} /> : null
@@ -428,9 +428,8 @@ function Previews() {
   const tool = useStore((s) => s.tool)
   const draft = useStore((s) => s.draft)
   const rot = useStore((s) => s.placeRotation)
-  const level = useStore((s) => s.floorIndex)
   const floor = useStore((s) => s.doc.floors[s.floorIndex])
-  const y = level * FLOOR_HEIGHT
+  const y = 0
   const cur = draft.cursor
 
   let content: React.ReactNode = null
@@ -504,13 +503,12 @@ interface Anchor {
 
 function useAnchors(): Anchor[] {
   const floor = useStore((s) => s.doc.floors[s.floorIndex])
-  const level = useStore((s) => s.floorIndex)
   const selection = useStore((s) => s.selection)
   const hover = useStore((s) => s.hover)
   const tool = useStore((s) => s.tool)
   const draft = useStore((s) => s.draft)
   const hoverPoint = useStore((s) => s.hoverPoint)
-  const y0 = level * FLOOR_HEIGHT
+  const y0 = 0
   const out: Anchor[] = []
   if (tool.type === 'select' && hover?.kind === 'item' && hover.id !== selection?.id) {
     const it = findEntity(floor, hover) as Item | null
@@ -725,7 +723,7 @@ export function SceneView({ active = true }: { active?: boolean }) {
             <shadowMaterial opacity={0.07} />
           </mesh>
         )}
-        {floors.map((f, i) => (i <= floorIndex ? <FloorGroup key={f.id + (drawStyle ? 'd' : 's')} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
+        {floors.map((f, i) => (i === floorIndex ? <FloorGroup key={f.id + (drawStyle ? 'd' : 's')} floor={f} level={i} active={i === floorIndex} below={floors[i - 1]} /> : null))}
         <Previews />
         <GeoEdges />
         <Outlines />

@@ -535,7 +535,7 @@ export function FloorSelector() {
         <Tooltip>
           <TooltipTrigger asChild>
             <span>
-              <Button variant="light" size="icon-lg" className="size-10 rounded-[12px] disabled:bg-[#f5f5f5]" onClick={goDown} disabled={floorIndex === 0} aria-label="Go down a floor">
+              <Button size="icon-lg" className="size-10 rounded-[12px] disabled:bg-[#f5f5f5]" onClick={goDown} disabled={floorIndex === 0} aria-label="Go down a floor">
                 <ArrowDown className="size-[18px]" />
               </Button>
             </span>
