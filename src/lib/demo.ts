@@ -72,10 +72,11 @@ function cursor() {
   place()
   return {
     show: () => tween(300, (e) => (el.style.opacity = String(e))),
-    moveTo: (tx: number, ty: number, ms = 700) => {
+    moveTo: (tx: number, ty: number, ms = 700, onStep?: (x: number, y: number) => void) => {
       const x0 = x, y0 = y
-      return tween(ms, (e) => { x = x0 + (tx - x0) * e; y = y0 + (ty - y0) * e; place() })
+      return tween(ms, (e) => { x = x0 + (tx - x0) * e; y = y0 + (ty - y0) * e; place(); onStep?.(x, y) })
     },
+    jump: (tx: number, ty: number) => { x = tx; y = ty; place() },
     press: async () => {
       const r = document.createElement('div')
       r.style.cssText = `position:fixed;left:${x}px;top:${y}px;width:0;height:0;border-radius:50%;background:rgba(57,62,62,.16);z-index:2147483646;pointer-events:none;transform:translate(-50%,-50%)`
@@ -126,10 +127,38 @@ async function sofaScene() {
     const P = T.clone(); P.set(it.x, 0.55, it.z)
     const p = P.project(camera)
     const sx = (p.x * 0.5 + 0.5) * innerWidth, sy = (-p.y * 0.5 + 0.5) * innerHeight
+    // the sofa's outline on screen: hover lights up the moment the cursor crosses into it
+    const corners: [number, number][] = []
+    const cs = Math.cos(it.rotation), sn = Math.sin(it.rotation)
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) for (const h of [0, it.h]) {
+      const lx = (a * it.w) / 2, lz = (b * it.d) / 2
+      const Q = T.clone(); Q.set(it.x + lx * cs + lz * sn, h, it.z - lx * sn + lz * cs)
+      const q = Q.project(camera)
+      corners.push([(q.x * 0.5 + 0.5) * innerWidth, (-q.y * 0.5 + 0.5) * innerHeight])
+    }
+    const minX = Math.min(...corners.map((p) => p[0])), maxY = Math.max(...corners.map((p) => p[1]))
+    const hull = (pts: [number, number][]) => {
+      const P = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      const cr = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+      const lo: [number, number][] = [], up: [number, number][] = []
+      for (const p of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p) }
+      for (const p of [...P].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p) }
+      return lo.slice(0, -1).concat(up.slice(0, -1))
+    }
+    const H = hull(corners)
+    const inside = (px: number, py: number) => {
+      const sides = H.map((p, i) => { const q = H[(i + 1) % H.length]; return (q[0] - p[0]) * (py - p[1]) - (q[1] - p[1]) * (px - p[0]) })
+      return sides.every((v) => v >= 0) || sides.every((v) => v <= 0)
+    }
+    let hovered = false
+    const onStep = (px: number, py: number) => {
+      if (!hovered && inside(px, py)) { hovered = true; useStore.getState().setHover({ kind: 'item', id: it.id }) }
+    }
+    // come in from the empty floor below the sofa, never sliding across it unlit
+    c.jump(Math.max(minX, sx - 40) + 40, Math.min(innerHeight - 40, maxY + 220))
     await c.show()
-    await c.moveTo(sx - 90, sy + 40, 700)
-    await c.moveTo(sx, sy, 600)
-    useStore.getState().setHover({ kind: 'item', id: it.id })
+    await c.moveTo(sx, sy, 1100, onStep)
+    if (!hovered) useStore.getState().setHover({ kind: 'item', id: it.id })
     await sleep(700)
     await c.press()
     const hide = document.createElement('style')
